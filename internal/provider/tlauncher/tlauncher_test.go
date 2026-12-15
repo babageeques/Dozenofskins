@@ -106,7 +106,6 @@ func TestFetchMissingOrBadProfile(t *testing.T) {
 
 func TestFetchRejectsBadTextureURL(t *testing.T) {
 	bad := []string{
-		"http://example.com/skin.png",
 		"http://127.0.0.1/skin.png",
 		"http://169.254.169.254/latest/meta-data/",
 		"https://localhost/skin.png",
@@ -158,6 +157,38 @@ func TestFetchRejectsBadName(t *testing.T) {
 func TestSafeTextureURL(t *testing.T) {
 	if _, err := safeTextureURL("https://textures.minecraft.net/foo.png"); err != nil {
 		t.Fatalf("expected ok: %v", err)
+	}
+	got, err := safeTextureURL("http://auth.tlauncher.org/skin/fileservice/skins/skin_notch.png")
+	if err != nil {
+		t.Fatalf("expected ok: %v", err)
+	}
+	if !strings.HasPrefix(got, "https://") {
+		t.Fatalf("http URL not upgraded: %s", got)
+	}
+}
+
+func TestFetchAcceptsPlainHTTPTextureURL(t *testing.T) {
+	both := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/profile/") {
+			w.Write([]byte(`{"SKIN":{"url":"http://auth.tlauncher.org/skin/fileservice/skins/skin_notch.png"}}`))
+			return
+		}
+		if r.URL.Scheme == "http" {
+			t.Fatalf("texture fetched over http")
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(mkPNG(64, 64))
+	}))
+	defer both.Close()
+	client := both.Client()
+	client.Transport = rewriteTransport{base: client.Transport, to: both.URL}
+	tl := &TLauncher{profileBase: "https://auth.example.test/profile/", api: httpx.NewWithHTTP("TLauncher", client), tex: httpx.NewWithHTTP("TLauncher textures", client)}
+	sk, err := tl.Fetch(context.Background(), "Steve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sk == nil || sk.K != 1 {
+		t.Fatalf("bad skin: %#v", sk)
 	}
 }
 

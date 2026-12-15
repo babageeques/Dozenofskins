@@ -65,7 +65,7 @@ func (t *TLauncher) Fetch(ctx context.Context, player string) (*skin.Skin, error
 
 func safeTextureURL(raw string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
 		return "", skin.ErrNotFound
 	}
 	host := strings.ToLower(u.Hostname())
@@ -77,6 +77,7 @@ func safeTextureURL(raw string) (string, error) {
 			return "", skin.ErrNotFound
 		}
 	}
+	u.Scheme = "https"
 	// Literal-IP checks above do not cover a public hostname resolving to a private IP (DNS rebinding);
 	// safeTextureClient also blocks private/reserved resolved IPs at dial time.
 	return u.String(), nil
