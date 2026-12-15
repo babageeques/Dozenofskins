@@ -434,7 +434,7 @@ var errSkip = errors.New("provider skipped")
 // the next provider is also started after s.stagger, or at once when the previous
 // one answered "not found". The first provider in order that has a result wins,
 // so the answer is the same as asking them one by one, only faster.
-func race[T any](ctx context.Context, s *Service, order []provider.Provider, call func(context.Context, provider.Provider) (T, error)) (val T, idx int, unavailable bool) {
+func race[T any](ctx context.Context, s *Service, order []provider.Provider, fan bool, call func(context.Context, provider.Provider) (T, error)) (val T, idx int, unavailable bool) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	n := len(order)
@@ -459,7 +459,7 @@ func race[T any](ctx context.Context, s *Service, order []provider.Provider, cal
 				case <-ctx.Done():
 				}
 				var timer <-chan time.Time
-				if w := s.wait(order[i-1]); w > 0 {
+				if w := s.wait(order[i-1]); w > 0 && !fan {
 					t := time.NewTimer(w)
 					defer t.Stop()
 					timer = t.C
@@ -527,7 +527,17 @@ func race[T any](ctx context.Context, s *Service, order []provider.Provider, cal
 func (s *Service) query(ctx context.Context, player string, order []provider.Provider) (Result, bool) {
 	id, isUUID := provider.ParseUUID(player)
 	tid, isTID := provider.ParseTextureID(player)
-	sk, i, unavailable := race(ctx, s, order, func(ctx context.Context, p provider.Provider) (*skin.Skin, error) {
+	// A name some provider cannot have (Chinese, accents...) is a long-tail lookup: ask every
+	// remaining source at once, so a hit on the last one costs its latency, not the sum of all.
+	fan := false
+	if !isTID && !isUUID {
+		for _, p := range order {
+			if nf, ok := p.(provider.NameFilter); ok && !nf.AcceptsName(player) {
+				fan = true
+			}
+		}
+	}
+	sk, i, unavailable := race(ctx, s, order, fan, func(ctx context.Context, p provider.Provider) (*skin.Skin, error) {
 		var sk *skin.Skin
 		var err error
 		switch {
@@ -571,7 +581,7 @@ func (s *Service) queryCape(ctx context.Context, player string, order []provider
 	if _, isTID := provider.ParseTextureID(player); isTID {
 		return Result{Status: NotFound}, false
 	}
-	b, i, unavailable := race(ctx, s, order, func(ctx context.Context, p provider.Provider) ([]byte, error) {
+	b, i, unavailable := race(ctx, s, order, false, func(ctx context.Context, p provider.Provider) ([]byte, error) {
 		cp, ok := p.(provider.CapeProvider)
 		if !ok {
 			return nil, errSkip

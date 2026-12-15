@@ -54,6 +54,7 @@ for grp, g in (("mojang", mojang), ("chinese", chinese), ("unusual", unusual)):
     rr = [r for r in res if r[0] in g]
     f = sum(1 for r in rr if r in found)
     k = sum(1 for r in rr if r in ok)
-    print(f"{grp:8} n={len(rr)} ok={k} real_skin={f}")
+    gl = sorted(r[2][4] * 1000 for r in rr)
+    print(f"{grp:8} n={len(rr)} ok={k} real_skin={f} mean={statistics.mean(gl):.0f}ms p50={statistics.median(gl):.0f}ms max={gl[-1]:.0f}ms")
 for n, kind, r in bad:
     print("FAIL", kind, n, r[0], r[1])

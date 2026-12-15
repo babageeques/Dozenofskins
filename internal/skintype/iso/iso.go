@@ -6,6 +6,7 @@ import (
 	"math"
 	"runtime"
 	"sync"
+	"sync/atomic"
 
 	"github.com/overtheskins/overtheskins/internal/skin"
 	"github.com/overtheskins/overtheskins/internal/skintype"
@@ -164,11 +165,15 @@ func render(s *skin.Skin, size int, slim bool, azimDeg, elevDeg float64, m mode,
 	// Fill disjoint row bands concurrently; each band sees the triangles in the same
 	// order, so the result is identical to a single sequential pass.
 	img := image.NewNRGBA(image.Rect(0, 0, outSize, outSize))
-	bands := 1
+	workers := 1
 	if w*h >= 512*512 {
-		bands = min(runtime.GOMAXPROCS(0), 4, outSize)
+		workers = min(runtime.GOMAXPROCS(0), 4)
 	}
-	parallel(bands, outSize, func(lo, hi int) {
+	// Small row tiles keep a tile's colour and depth planes in cache while every triangle is
+	// drawn into it; workers take tiles in turn. Each tile sees the triangles in the same
+	// order, so the result is identical to a single sequential pass.
+	tile := max(1, tileRows/ss)
+	parallel(workers, outSize, tile, func(lo, hi int) {
 		for i := range tris {
 			t := &tris[i]
 			raster(t.v, color, zbuf, w, h, lo*ss, hi*ss, tex, t.shade, t.mask)
@@ -178,18 +183,27 @@ func render(s *skin.Skin, size int, slim bool, azimDeg, elevDeg float64, m mode,
 	return img
 }
 
-// parallel splits [0, n) into bands and runs fn on each concurrently.
-func parallel(bands, n int, fn func(lo, hi int)) {
-	if bands <= 1 {
-		fn(0, n)
-		return
+// tileRows is the height, in supersampled rows, of one rendering tile.
+const tileRows = 32
+
+// parallel runs fn over [0, n) in tiles of the given height using up to workers goroutines.
+func parallel(workers, n, tile int, fn func(lo, hi int)) {
+	var next atomic.Int64
+	work := func() {
+		for {
+			lo := int(next.Add(int64(tile))) - tile
+			if lo >= n {
+				return
+			}
+			fn(lo, min(lo+tile, n))
+		}
 	}
 	var wg sync.WaitGroup
-	for b := 0; b < bands; b++ {
-		lo, hi := n*b/bands, n*(b+1)/bands
+	for i := 1; i < workers; i++ {
 		wg.Add(1)
-		go func() { defer wg.Done(); fn(lo, hi) }()
+		go func() { defer wg.Done(); work() }()
 	}
+	work()
 	wg.Wait()
 }
 
