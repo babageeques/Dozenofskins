@@ -359,7 +359,14 @@ func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back, o
 	// Second layers
 	if opt.Hat && !s.HatFullyOpaque() {
 		fillFace(2, 5, 16, 21, hatFaceX, 8, 16, true)
-		fill(16, 5, 24, 21, hatSideX, 8, hatSideX+8, 16, 0.78, false, true)
+		// Vanilla skins draw the hat side one cell to the right of the head side, as the
+		// minecraftmaps.com avatar maker does. HD skins are aligned instead, so an opaque base
+		// side does not show as a dark line next to it.
+		hs := 17
+		if k > 1 {
+			hs = 16
+		}
+		fill(hs, 5, hs+8, 21, hatSideX, 8, hatSideX+8, 16, 0.78, false, true)
 	}
 	if opt.Jacket {
 		fill(6, 21, 17, 25, torsoX, 36, torsoX+8, 48, 1, false, true)
