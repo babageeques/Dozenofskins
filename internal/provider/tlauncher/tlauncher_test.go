@@ -282,3 +282,72 @@ func TestFetchHDIncompressiblePNG(t *testing.T) {
 		t.Fatalf("K=%d want 16", sk.K)
 	}
 }
+
+func TestFetchCape(t *testing.T) {
+	cloak := mkPNG(512, 256)
+	both := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/profile/") {
+			w.Write([]byte(`{"CAPE":{"url":"http://auth.tlauncher.org/skin/fileservice/cloaks/cloak_yoda.png"},"SKIN":{"url":"http://auth.tlauncher.org/skin/fileservice/skins/hd.png"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(cloak)
+	}))
+	defer both.Close()
+	client := both.Client()
+	client.Transport = rewriteTransport{base: client.Transport, to: both.URL}
+	tl := &TLauncher{profileBase: "https://auth.example.test/profile/", api: httpx.NewWithHTTP("TLauncher", client), tex: httpx.NewWithHTTP("TLauncher textures", client)}
+	b, err := tl.FetchCape(context.Background(), "yoda")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b) != len(cloak) {
+		t.Fatalf("got %d bytes, want %d", len(b), len(cloak))
+	}
+}
+
+func TestFetchCapeMissing(t *testing.T) {
+	both := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"SKIN":{"url":"http://auth.tlauncher.org/skin/fileservice/skins/hd.png"}}`))
+	}))
+	defer both.Close()
+	client := both.Client()
+	client.Transport = rewriteTransport{base: client.Transport, to: both.URL}
+	tl := &TLauncher{profileBase: "https://auth.example.test/profile/", api: httpx.NewWithHTTP("TLauncher", client), tex: httpx.NewWithHTTP("TLauncher textures", client)}
+	_, err := tl.FetchCape(context.Background(), "Steve")
+	if !errors.Is(err, skin.ErrNotFound) {
+		t.Fatalf("got %v, want ErrNotFound", err)
+	}
+}
+
+func TestFetchCapeRejectsPrivateURL(t *testing.T) {
+	both := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"CAPE":{"url":"http://127.0.0.1/cloak.png"},"SKIN":{}}`))
+	}))
+	defer both.Close()
+	client := both.Client()
+	client.Transport = rewriteTransport{base: client.Transport, to: both.URL}
+	tl := &TLauncher{profileBase: "https://auth.example.test/profile/", api: httpx.NewWithHTTP("TLauncher", client), tex: httpx.NewWithHTTP("TLauncher textures", client)}
+	_, err := tl.FetchCape(context.Background(), "Steve")
+	if !errors.Is(err, skin.ErrNotFound) {
+		t.Fatalf("got %v, want ErrNotFound", err)
+	}
+}
+
+func TestFetchCapeRejectsBadName(t *testing.T) {
+	called := false
+	both := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+	}))
+	defer both.Close()
+	client := both.Client()
+	client.Transport = rewriteTransport{base: client.Transport, to: both.URL}
+	tl := &TLauncher{profileBase: "https://auth.example.test/profile/", api: httpx.NewWithHTTP("TLauncher", client), tex: httpx.NewWithHTTP("TLauncher textures", client)}
+	for _, name := range []string{"", ".", "..", "a/b", `a\b`} {
+		called = false
+		_, err := tl.FetchCape(context.Background(), name)
+		if !errors.Is(err, skin.ErrNotFound) || called {
+			t.Fatalf("name %q: err=%v called=%v", name, err, called)
+		}
+	}
+}
