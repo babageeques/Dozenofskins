@@ -148,8 +148,17 @@ func raster(v [3]vertex, color []byte, zbuf []float32, w, h, y0, y1 int, tex *te
 		w0 := ((b.sx-px)*(c.sy-py) - (b.sy-py)*(c.sx-px)) * inv
 		w1 := ((c.sx-px)*(a.sy-py) - (c.sy-py)*(a.sx-px)) * inv
 		row := y * w
+		// The pixels inside the triangle form one interval of the row: solve the three linear
+		// edge tests for it, widened by a pixel, and only visit that part of the bounding box.
+		x0, x1 := rowSpan(w0, dw0x, w1, dw1x, maxX-minX)
+		if x0 > x1 {
+			continue
+		}
+		if x0 > 0 {
+			w0, w1 = w0+dw0x*float64(x0), w1+dw1x*float64(x0)
+		}
 		inside := false
-		for x := minX; x <= maxX; x, w0, w1 = x+1, w0+dw0x, w1+dw1x {
+		for x := minX + x0; x <= minX+x1; x, w0, w1 = x+1, w0+dw0x, w1+dw1x {
 			w2 := 1 - w0 - w1
 			if (w0 < 0 || w1 < 0 || w2 < 0) && (w0 > 0 || w1 > 0 || w2 > 0) {
 				if inside {
@@ -181,6 +190,29 @@ func raster(v [3]vertex, color []byte, zbuf []float32, w, h, y0, y1 int, tex *te
 			color[ci+3] = 255
 		}
 	}
+}
+
+// rowSpan returns the offsets [lo, hi] within 0..n of the pixels that can satisfy w0 >= 0,
+// w1 >= 0 and 1-w0-w1 >= 0, where wk starts at its value and grows by its step per pixel.
+// The interval is widened by one pixel on each side, so the exact per-pixel test decides.
+func rowSpan(w0, d0, w1, d1 float64, n int) (lo, hi int) {
+	flo, fhi := 0.0, float64(n)
+	cons := [3][2]float64{{w0, d0}, {w1, d1}, {1 - w0 - w1, -d0 - d1}}
+	for _, c := range cons {
+		f, d := c[0], c[1]
+		switch {
+		case d > 0:
+			flo = math.Max(flo, -f/d)
+		case d < 0:
+			fhi = math.Min(fhi, -f/d)
+		case f < 0:
+			return 1, 0
+		}
+	}
+	if flo > fhi+2 {
+		return 1, 0
+	}
+	return max(0, int(math.Floor(flo))-1), min(n, int(math.Ceil(fhi))+1)
 }
 
 func clamp8(f float64) byte {

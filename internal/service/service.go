@@ -62,6 +62,7 @@ type Service struct {
 	disk     *diskcache.Store
 	stagger  time.Duration
 	adaptive bool
+	br       breaker
 	hot      sync.Map // key -> *hotKey: lookups worth refreshing before they expire
 	hotN     atomic.Int32
 }
@@ -479,7 +480,16 @@ func race[T any](ctx context.Context, s *Service, order []provider.Provider, cal
 				return
 			}
 			start := time.Now()
+			if !s.br.allow(p.Name(), start) {
+				var zero T
+				results[i] <- res{zero, errBreakerOpen}
+				close(failed[i])
+				return
+			}
 			v, err := call(ctx, p)
+			if !errors.Is(err, errSkip) && ctx.Err() == nil {
+				s.br.record(p.Name(), err != nil && !errors.Is(err, skin.ErrNotFound), time.Now())
+			}
 			switch {
 			case errors.Is(err, errSkip):
 			case err == nil:
@@ -534,6 +544,9 @@ func (s *Service) query(ctx context.Context, player string, order []provider.Pro
 			}
 			sk, err = up.FetchUUID(ctx, id)
 		default:
+			if nf, ok := p.(provider.NameFilter); ok && !nf.AcceptsName(player) {
+				return nil, errSkip // e.g. Chinese names can never exist on Mojang
+			}
 			sk, err = p.Fetch(ctx, player)
 		}
 		if err == nil && sk == nil {

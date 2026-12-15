@@ -45,6 +45,20 @@ const profileTTL = 60 * time.Second // the session server rate-limits per profil
 func (*Mojang) Name() string { return "mojang" }
 func (*Mojang) ID() int      { return 1 }
 
+// AcceptsName: Java usernames are 1-16 characters of A-Z, a-z, 0-9 and underscore.
+func (*Mojang) AcceptsName(player string) bool {
+	if len(player) == 0 || len(player) > 16 {
+		return false
+	}
+	for i := 0; i < len(player); i++ {
+		c := player[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
 type texture struct {
 	URL      string `json:"url"`
 	Metadata struct {

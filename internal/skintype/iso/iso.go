@@ -65,6 +65,9 @@ func render(s *skin.Skin, size int, slim bool, azimDeg, elevDeg float64, m mode,
 	outSize := clampInt(size, 64, 2048)
 	// Keep the supersampled buffer under 2048px a side so antialiasing a huge render isn't costly.
 	ss := max(1, min(clampInt(o.AA, 1, 4), 2048/outSize))
+	if outSize > 512 {
+		ss = min(ss, 2) // big renders have plenty of pixels already: 2x2 supersampling is enough
+	}
 	w, h := outSize*ss, outSize*ss
 
 	tex := newTexture(s)

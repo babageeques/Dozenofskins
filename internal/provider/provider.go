@@ -24,6 +24,13 @@ type Provider interface {
 	Fetch(ctx context.Context, player string) (*skin.Skin, error)
 }
 
+// NameFilter is implemented by sources whose usernames follow a fixed format. Names that
+// cannot exist there are skipped without a network request.
+type NameFilter interface {
+	Provider
+	AcceptsName(player string) bool
+}
+
 // UUIDProvider is implemented by sources that can look a skin up by profile UUID
 // (32 lowercase hex digits, no dashes). Others are skipped for UUID requests.
 type UUIDProvider interface {
