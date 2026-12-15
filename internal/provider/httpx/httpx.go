@@ -114,10 +114,14 @@ func (c *Client) Get(ctx context.Context, url string) (*http.Response, error) {
 				return nil, ctx.Err()
 			}
 			continue
-		case resp.StatusCode == http.StatusNoContent || resp.StatusCode >= 300:
+		case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone || resp.StatusCode == http.StatusNoContent:
 			resp.Body.Close()
 			c.record(true)
 			return nil, skin.ErrNotFound
+		case resp.StatusCode >= 300:
+			resp.Body.Close()
+			c.record(false)
+			return nil, unavailable(c.name, fmt.Sprintf("answered %d", resp.StatusCode))
 		}
 		c.record(true)
 		return resp, nil
@@ -172,9 +176,12 @@ func (c *Client) Do(req *http.Request, limit int64) ([]byte, error) {
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
 		c.record(false)
 		return nil, unavailable(c.name, fmt.Sprintf("answered %d", resp.StatusCode))
-	case resp.StatusCode >= 300 || resp.StatusCode == http.StatusNoContent:
+	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone || resp.StatusCode == http.StatusNoContent:
 		c.record(true)
 		return nil, skin.ErrNotFound
+	case resp.StatusCode >= 300:
+		c.record(false)
+		return nil, unavailable(c.name, fmt.Sprintf("answered %d", resp.StatusCode))
 	}
 	c.record(true)
 	return c.readCapped(resp.Body, limit)
