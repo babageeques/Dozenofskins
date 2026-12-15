@@ -243,3 +243,42 @@ func TestTextureClientBlocksRedirectToPrivate(t *testing.T) {
 type roundTripperFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestFetchHDIncompressiblePNG(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 1024, 512))
+	state := uint64(12345)
+	for i := range img.Pix {
+		state = state*6364136223846793005 + 1442695040888963407
+		img.Pix[i] = byte(state >> 33)
+	}
+	for i := 3; i < len(img.Pix); i += 4 {
+		img.Pix[i] = 255
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	if buf.Len() < 1024*1024 {
+		t.Fatalf("test PNG too compressible: %d bytes", buf.Len())
+	}
+
+	both := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/profile/") {
+			w.Write([]byte(`{"SKIN":{"url":"http://auth.tlauncher.org/skin/fileservice/skins/hd.png"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(buf.Bytes())
+	}))
+	defer both.Close()
+	client := both.Client()
+	client.Transport = rewriteTransport{base: client.Transport, to: both.URL}
+	tl := &TLauncher{profileBase: "https://auth.example.test/profile/", api: httpx.NewWithHTTP("TLauncher", client), tex: httpx.NewWithHTTP("TLauncher textures", client)}
+	sk, err := tl.Fetch(context.Background(), "Steve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sk.K != 16 {
+		t.Fatalf("K=%d want 16", sk.K)
+	}
+}

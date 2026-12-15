@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -157,15 +158,23 @@ func (c *Client) GetBytes(ctx context.Context, url string, limit int64) ([]byte,
 
 // Texture downloads and validates a skin PNG. A bad texture means "no skin" from this source.
 func (c *Client) Texture(ctx context.Context, url string, slim bool) (*skin.Skin, error) {
-	b, err := c.GetBytes(ctx, url, skin.MaxBytes)
+	b, err := c.GetBytes(ctx, url, skin.MaxTextureBytes)
 	if err != nil {
 		if errors.Is(err, skin.ErrUnavailable) || errors.Is(err, skin.ErrNotFound) {
+			return nil, err
+		}
+		if errors.Is(err, skin.ErrTooLarge) {
+			slog.Warn("texture too large", "source", c.name, "url", url, "err", err)
 			return nil, err
 		}
 		return nil, skin.ErrNotFound
 	}
 	s, err := skin.Decode(b, slim)
 	if err != nil {
+		if errors.Is(err, skin.ErrTooLarge) {
+			slog.Warn("texture too large", "source", c.name, "url", url, "err", err)
+			return nil, err
+		}
 		return nil, skin.ErrNotFound
 	}
 	return s, nil
@@ -217,7 +226,7 @@ func (c *Client) readCapped(body io.Reader, limit int64) ([]byte, error) {
 		return nil, unavailable(c.name, err.Error())
 	}
 	if int64(len(b)) > limit {
-		return nil, errors.New("response too large")
+		return nil, skin.ErrTooLarge
 	}
 	return b, nil
 }
