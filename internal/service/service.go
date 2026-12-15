@@ -85,7 +85,9 @@ const (
 )
 
 func resultCost(r Result) int64 {
-	n := int64(1)
+	// Base cost accounts for key/map/list/struct overhead so negative results
+	// are also bounded by the byte budget (not just decoded texture bytes).
+	n := int64(1024)
 	if r.Skin != nil {
 		n += int64(len(r.Skin.PNG))
 		if r.Skin.Image != nil {
