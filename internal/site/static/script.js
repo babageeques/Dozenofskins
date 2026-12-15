@@ -46,6 +46,7 @@
     { name: "rotate", kind: "sel", opts: ["true", "false"], def: "true" },
     { name: "bg", kind: "text", ph: "transparent or RRGGBB" },
     { name: "cape", kind: "sel", opts: ["true", "false"], def: "true" },
+    { name: "layers", kind: "layers" },
   ];
 
   const ROUTES = [

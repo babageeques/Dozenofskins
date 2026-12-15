@@ -19,8 +19,8 @@ func init() {
 // ---- shared 16x32 composition ----
 
 func compose(s *skin.Skin, slim, back bool, o skintype.Layers) *image.NRGBA {
-	s = s.Base()
-	c := imgutil.New(16, 32)
+	k := s.K
+	c := imgutil.New(16*k, 32*k)
 	b := s.Image.Bounds()
 	legacy := s.Legacy()
 	aw := 4
@@ -28,14 +28,14 @@ func compose(s *skin.Skin, slim, back bool, o skintype.Layers) *image.NRGBA {
 		aw = 3
 	}
 	draw := func(sx, sy, w, h, dx, dy int, flip bool) {
-		if sx+w > b.Dx() || sy+h > b.Dy() {
+		if (sx+w)*k > b.Dx() || (sy+h)*k > b.Dy() {
 			return
 		}
-		p := imgutil.Crop(s.Image, sx, sy, w, h)
+		p := imgutil.Crop(s.Image, sx*k, sy*k, w*k, h*k)
 		if flip {
 			p = imgutil.FlipH(p)
 		}
-		imgutil.Over(c, p, dx, dy)
+		imgutil.Over(c, p, dx*k, dy*k)
 	}
 	off := 0
 	if slim {
@@ -139,9 +139,10 @@ func (mini) Prepare(p skintype.Params) (skintype.RenderFunc, error) {
 	}
 	return func(s *skin.Skin, slim bool, size int) *image.NRGBA {
 		full := compose(s, slim, back, o)
-		c := imgutil.New(10, 20)
+		k := s.K
+		c := imgutil.New(10*k, 20*k)
 		put := func(x, y, w, h, tw, th, dx, dy int) {
-			imgutil.Over(c, imgutil.Box(imgutil.Crop(full, x, y, w, h), tw, th), dx, dy)
+			imgutil.Over(c, imgutil.Box(imgutil.Crop(full, x*k, y*k, w*k, h*k), tw*k, th*k), dx*k, dy*k)
 		}
 		aw, off := 4, 0
 		if slim {
@@ -198,58 +199,67 @@ func shade(c color.NRGBA, f float64) color.NRGBA {
 }
 
 func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back bool) *image.NRGBA {
-	s = s.Base()
+	// The grid has k x k sub-cells per drops cell, sampled from the k x k HD blocks of the
+	// skin, so HD detail survives. For k=1 this is the plain 28x32 grid.
+	k := s.K
+	gw, gh := dropsW*k, dropsH*k
 	legacy := s.Legacy()
-	g := make([]color.NRGBA, dropsW*dropsH)
+	g := make([]color.NRGBA, gw*gh)
 	px := func(x, y int) color.NRGBA { return s.Image.NRGBAAt(x, y) }
 	set := func(x, y int, c color.NRGBA) {
-		if x >= 0 && y >= 0 && x < dropsW && y < dropsH {
-			g[y*dropsW+x] = c
+		if x >= 0 && y >= 0 && x < gw && y < gh {
+			g[y*gw+x] = c
 		}
 	}
-	get := func(x, y int) color.NRGBA { return g[y*dropsW+x] }
+	get := func(x, y int) color.NRGBA { return g[y*gw+x] }
 
+	// Coordinates are in vanilla cells and vanilla skin pixels; k scales them to sub-cells.
 	fill := func(c0, r0, c1, r1, sx0, sy0, sx1, sy1 int, factor float64, flip, overlay bool) {
 		dw, dh, sw, sh := c1-c0, r1-r0, sx1-sx0, sy1-sy0
-		for dy := 0; dy < dh; dy++ {
-			for dx := 0; dx < dw; dx++ {
+		for dy := 0; dy < dh*k; dy++ {
+			for dx := 0; dx < dw*k; dx++ {
 				sd := dx
 				if flip {
-					sd = dw - 1 - dx
+					sd = dw*k - 1 - dx
 				}
-				p := px(sx0+sd*sw/dw, sy0+dy*sh/dh)
+				p := px(sx0*k+sd*sw/dw, sy0*k+dy*sh/dh)
 				if overlay && p.A == 0 {
 					continue
 				}
-				set(c0+dx, r0+dy, shade(p, factor))
+				set(c0*k+dx, r0*k+dy, shade(p, factor))
 			}
 		}
 	}
 	fillFace := func(c0, r0, c1, r1, sx0, sy0, sy1 int, overlay bool) {
 		widths := [8]int{2, 2, 2, 1, 1, 2, 2, 2}
-		dh, sh, dx := r1-r0, sy1-sy0, 0
+		dh, sh := r1-r0, sy1-sy0
+		cum := 0
 		for i := 0; i < 8; i++ {
-			for dy := 0; dy < dh; dy++ {
-				p := px(sx0+i, sy0+dy*sh/dh)
-				if overlay && p.A == 0 {
-					continue
-				}
-				for k := 0; k < widths[i]; k++ {
-					set(c0+dx+k, r0+dy, p)
+			w := widths[i]
+			for sub := 0; sub < w*k; sub++ {
+				sx := (sx0+i)*k + sub/w
+				for dy := 0; dy < dh*k; dy++ {
+					p := px(sx, sy0*k+dy*sh/dh)
+					if overlay && p.A == 0 {
+						continue
+					}
+					set(c0*k+cum*k+sub, r0*k+dy, p)
 				}
 			}
-			dx += widths[i]
+			cum += w
 		}
 	}
 	edge := func(c0, r0, c1, r1 int) {
 		const f = 0.7
-		for x := c0; x < c1; x++ {
-			set(x, r0, shade(get(x, r0), f))
-			set(x, r1-1, shade(get(x, r1-1), f))
-		}
-		for y := r0 + 1; y < r1-1; y++ {
-			set(c0, y, shade(get(c0, y), f))
-			set(c1-1, y, shade(get(c1-1, y), f))
+		for t := 0; t < k; t++ {
+			for x := c0 * k; x < c1*k; x++ {
+				set(x, r0*k+t, shade(get(x, r0*k+t), f))
+				set(x, r1*k-1-t, shade(get(x, r1*k-1-t), f))
+			}
+			for y := (r0 + 1) * k; y < (r1-1)*k; y++ {
+				set(c0*k+t, y, shade(get(c0*k+t, y), f))
+				set(c1*k-1-t, y, shade(get(c1*k-1-t, y), f))
+			}
 		}
 	}
 
@@ -301,8 +311,8 @@ func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back bo
 		}
 		limb(17, 24, 21, 25, 26, rArmX, fw, 20, false, false)
 	}
-	for cy := 21; cy < 26; cy++ {
-		for cx := 21; cx < 24; cx++ {
+	for cy := 21 * k; cy < 26*k; cy++ {
+		for cx := 21 * k; cx < 24*k; cx++ {
 			set(cx, cy, shade(get(cx, cy), 0.88))
 		}
 	}
@@ -386,15 +396,15 @@ func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back bo
 		fill(17, 27, 19, 28, rLegX, 47, rLegX+4, 48, 0.82, false, true)
 	}
 
-	scale := float64(size) * dropsFigure / dropsH
-	startX, startY := (float64(size)-dropsW*scale)/2, (float64(size)-dropsH*scale)/2
+	scale := float64(size) * dropsFigure / float64(gh)
+	startX, startY := (float64(size)-float64(gw)*scale)/2, (float64(size)-float64(gh)*scale)/2
 	img := imgutil.New(size, size)
 	for y := 0; y < size; y++ {
 		for x := 0; x < size; x++ {
 			gx := int(math.Floor((float64(x) + 0.5 - startX) / scale))
 			gy := int(math.Floor((float64(y) + 0.5 - startY) / scale))
-			if gx >= 0 && gy >= 0 && gx < dropsW && gy < dropsH {
-				img.SetNRGBA(x, y, g[gy*dropsW+gx])
+			if gx >= 0 && gy >= 0 && gx < gw && gy < gh {
+				img.SetNRGBA(x, y, g[gy*gw+gx])
 			}
 		}
 	}
