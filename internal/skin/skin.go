@@ -51,6 +51,10 @@ func Decode(b []byte, slim bool) (*Skin, error) {
 	if cfg.Width < MinWidth || cfg.Height < MinHeight || cfg.Width > MaxDimension || cfg.Height > MaxDimension {
 		return nil, errors.New("texture has unexpected dimensions")
 	}
+	w, h := cfg.Width, cfg.Height
+	if w%64 != 0 || (h != w && h*2 != w) {
+		return nil, errors.New("texture has unexpected dimensions")
+	}
 	src, err := png.Decode(bytes.NewReader(b))
 	if err != nil {
 		return nil, err
@@ -60,11 +64,7 @@ func Decode(b []byte, slim bool) (*Skin, error) {
 		nrgba = image.NewNRGBA(image.Rect(0, 0, src.Bounds().Dx(), src.Bounds().Dy()))
 		draw.Draw(nrgba, nrgba.Bounds(), src, src.Bounds().Min, draw.Src)
 	}
-	sk := &Skin{PNG: b, Image: nrgba, Slim: slim, K: 1}
-	w, h := cfg.Width, cfg.Height
-	if w%64 == 0 && (h == w || h*2 == w) {
-		sk.K = w / 64
-	}
+	sk := &Skin{PNG: b, Image: nrgba, Slim: slim, K: w / 64}
 	return sk, nil
 }
 
