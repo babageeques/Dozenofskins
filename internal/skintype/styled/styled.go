@@ -205,9 +205,12 @@ func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back bo
 	gw, gh := dropsW*k, dropsH*k
 	legacy := s.Legacy()
 	g := make([]color.NRGBA, gw*gh)
-	// Below the head the skin is read at mini's body pixel size: each 2x2 block of skin pixels is
-	// averaged into one, so the body is coarser than the head the way the mini body is.
-	body := halfRes(s.Image, k, 16*k)
+	// On HD skins, below the head the skin is read at mini's body pixel size: each 2x2 block of
+	// skin pixels is averaged into one. Vanilla 64x32 and 64x64 skins are left as they are.
+	body := s.Image
+	if k > 1 {
+		body = halfRes(s.Image, k, 16*k)
+	}
 	px := func(x, y int) color.NRGBA {
 		if y >= 16*k {
 			return body.NRGBAAt(x, y)
