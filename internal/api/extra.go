@@ -94,7 +94,7 @@ func (s *Server) serveCapeFront(w http.ResponseWriter, r *http.Request, player, 
 	k := max(1, full.Rect.Dx()/64)
 	front := imgutil.Crop(full, k, k, 10*k, 16*k)
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, imgutil.Nearest(front, max(1, size*10/16), size)); err != nil {
+	if err := imgutil.EncodePNG(&buf, imgutil.Nearest(front, max(1, size*10/16), size)); err != nil {
 		http.Error(w, "Render failed.", http.StatusInternalServerError)
 		return
 	}

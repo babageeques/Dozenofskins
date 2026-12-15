@@ -39,7 +39,7 @@ type Result struct {
 
 const (
 	hitTTL         = 10 * time.Minute
-	missTTL        = 2 * time.Minute
+	defaultMissTTL = 2 * time.Minute
 	unavailableTTL = 20 * time.Second // short: an outage should be retried soon, but not by every request
 	lookupTimeout  = 25 * time.Second
 	// DefaultStagger is how long a provider gets before the next one is also asked.
@@ -63,7 +63,8 @@ type Service struct {
 	stagger  time.Duration
 	adaptive bool
 	br       breaker
-	hot      sync.Map // key -> *hotKey: lookups worth refreshing before they expire
+	missTTL  time.Duration // how long "no such player" is remembered
+	hot      sync.Map      // key -> *hotKey: lookups worth refreshing before they expire
 	hotN     atomic.Int32
 }
 
@@ -101,7 +102,7 @@ func New(names []string) (*Service, error) {
 	}
 	rc := cache.New[Result](20000, nil)
 	rc.SetGrace(staleFor)
-	return &Service{order: order, cache: rc, inflight: map[string]*call{}, steve: steve, stagger: DefaultStagger}, nil
+	return &Service{order: order, cache: rc, inflight: map[string]*call{}, steve: steve, stagger: DefaultStagger, missTTL: defaultMissTTL}, nil
 }
 
 // Default is the bundled Steve skin.
@@ -142,6 +143,13 @@ func (s *Service) SetDisk(d *diskcache.Store) { s.disk = d }
 // SetStagger sets how long a provider is given before the next one is asked as well
 // (0 asks all at once). A provider that answers "not found" starts the next at once.
 func (s *Service) SetStagger(d time.Duration) { s.stagger = d }
+
+// SetMissTTL sets how long a lookup that no provider knew is remembered (default 2 minutes).
+func (s *Service) SetMissTTL(d time.Duration) {
+	if d > 0 {
+		s.missTTL = d
+	}
+}
 
 // SetAdaptive sizes each provider's head start from its observed latency instead of the fixed
 // stagger: about 1.25x its smoothed response time, between a sixth of the stagger and twice it.
@@ -247,7 +255,7 @@ func (s *Service) run(key string, c *call, q func(context.Context) (Result, bool
 	var res Result
 	var degraded, fromDisk bool
 	if r, age, ok := s.diskGet(key); ok {
-		if (r.Status == Found && age < hitTTL) || (r.Status == NotFound && age < missTTL) {
+		if (r.Status == Found && age < hitTTL) || (r.Status == NotFound && age < s.missTTL) {
 			res, fromDisk = r, true
 			metrics.Inc("disk_cache_hits_total")
 		} else if r.Status == Found && stale == nil {
@@ -271,7 +279,7 @@ func (s *Service) run(key string, c *call, q func(context.Context) (Result, bool
 	case res.Status == Found && degraded:
 		ttl = unavailableTTL // may not be the player's real skin
 	case res.Status == NotFound:
-		ttl = missTTL
+		ttl = s.missTTL
 	case res.Status == Unavailable:
 		ttl = unavailableTTL
 	}

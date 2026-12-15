@@ -142,6 +142,11 @@ func raster(v [3]vertex, color []byte, zbuf []float32, w, h, y0, y1 int, tex *te
 	va, vb, vc := a.v*a.iw, b.v*b.iw, c.v*c.iw
 	fn := float64(tex.n)
 	nmax := tex.n - 1
+	// The shade is constant over a triangle: look the shaded channel up instead of multiplying.
+	var lut [256]byte
+	for i := range lut {
+		lut[i] = clamp8(float64(i) * shade)
+	}
 	for y := minY; y <= maxY; y++ {
 		py := float64(y) + 0.5
 		px := float64(minX) + 0.5
@@ -184,9 +189,9 @@ func raster(v [3]vertex, color []byte, zbuf []float32, w, h, y0, y1 int, tex *te
 			}
 			zbuf[zi] = z
 			ci := zi * 4
-			color[ci] = clamp8(float64(p[0]) * shade)
-			color[ci+1] = clamp8(float64(p[1]) * shade)
-			color[ci+2] = clamp8(float64(p[2]) * shade)
+			color[ci] = lut[p[0]]
+			color[ci+1] = lut[p[1]]
+			color[ci+2] = lut[p[2]]
 			color[ci+3] = 255
 		}
 	}

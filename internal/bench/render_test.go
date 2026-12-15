@@ -3,6 +3,7 @@ package bench
 import (
 	"bytes"
 	"fmt"
+	"github.com/overtheskins/overtheskins/internal/imgutil"
 	"image/png"
 	"net/url"
 	"testing"
@@ -59,4 +60,19 @@ func BenchmarkEncodeFast(b *testing.B) {
 		var buf bytes.Buffer
 		enc.Encode(&buf, img)
 	}
+}
+
+func BenchmarkEncodeNew(b *testing.B) {
+	sk, _ := skin.Decode(assets.Steve, false)
+	t, _ := skintype.Get("isobody")
+	f, _ := t.(skintype.Renderer).Prepare(skintype.Params{Q: url.Values{}})
+	img := f(sk, false, 512)
+	var n int
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		var buf bytes.Buffer
+		imgutil.EncodePNG(&buf, img)
+		n = buf.Len()
+	}
+	b.ReportMetric(float64(n), "bytes")
 }

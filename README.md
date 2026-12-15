@@ -79,3 +79,10 @@ Implement `skintype.Renderer` (an image) or `skintype.Page` (custom response), c
 ## Credits
 
 The 3D renderer and pfp style are ported from [tinybrickboy/mcskin-api](https://github.com/tinybrickboy/mcskin-api) (MIT). The 3D viewer page loads [skinview3d](https://github.com/bs-community/skinview3d) (MIT). Not affiliated with Mojang, Microsoft or the skin providers.
+
+## Tuning
+
+- `MISS_TTL_SECONDS` (default 120): how long a player no provider knew is remembered.
+- `CACHE_DIR` (default `/data/cache` in the image) is optional. If the directory is missing or not
+  writable the service runs with the in-memory cache only. To keep skins across deploys on Railway,
+  add a volume mounted at `/data` and set `RAILWAY_RUN_UID=0` so the non-root user can write to it.

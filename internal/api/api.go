@@ -8,14 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image/png"
 	"net"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -374,20 +372,8 @@ func renderPNG(rd skintype.Renderer, render skintype.RenderFunc, sk *skin.Skin, 
 		img = imgutil.Reframe(img, cw, ch, scale, dx, dy, smooth)
 	}
 	var buf bytes.Buffer
-	if err := fastPNG.Encode(&buf, img); err != nil {
+	if err := imgutil.EncodePNG(&buf, img); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
 }
-
-// fastPNG trades a few percent of size for much faster encoding; the encoder's
-// buffers are pooled across renders.
-var fastPNG = png.Encoder{CompressionLevel: png.BestSpeed, BufferPool: &pngPool{}}
-
-type pngPool struct{ p sync.Pool }
-
-func (b *pngPool) Get() *png.EncoderBuffer {
-	e, _ := b.p.Get().(*png.EncoderBuffer)
-	return e
-}
-func (b *pngPool) Put(e *png.EncoderBuffer) { b.p.Put(e) }

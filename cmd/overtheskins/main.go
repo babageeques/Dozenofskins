@@ -32,6 +32,7 @@ func main() {
 	}
 	svc.SetStagger(time.Duration(cfg.ProviderStaggerMS) * time.Millisecond)
 	svc.SetAdaptive(true)
+	svc.SetMissTTL(time.Duration(cfg.MissTTLSeconds) * time.Second)
 	pctx, stopPrewarm := context.WithCancel(context.Background())
 	defer stopPrewarm()
 	svc.StartPrewarm(pctx, 15*time.Second)

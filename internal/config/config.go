@@ -19,6 +19,7 @@ type Config struct {
 	CacheDir           string // persistent cache directory; empty disables the disk cache
 	CacheMaxMB         int
 	ProviderStaggerMS  int // head start a provider gets before the next is asked too
+	MissTTLSeconds     int // how long an unknown player is remembered (MISS_TTL_SECONDS, default 120)
 	LogJSON            bool
 }
 
@@ -34,6 +35,7 @@ func Load() Config {
 		CacheDir:           env("CACHE_DIR", "cache"),
 		CacheMaxMB:         envInt("CACHE_MAX_MB", 512),
 		ProviderStaggerMS:  envInt("PROVIDER_STAGGER_MS", 300),
+		MissTTLSeconds:     envInt("MISS_TTL_SECONDS", 120),
 		LogJSON:            env("LOG_FORMAT", "text") == "json",
 	}
 	// Servers from EXTRA_BLESSING_SITES register as extra1/extra2; use them as the last fallbacks.

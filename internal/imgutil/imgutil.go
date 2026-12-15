@@ -13,10 +13,16 @@ func New(w, h int) *image.NRGBA { return image.NewNRGBA(image.Rect(0, 0, w, h)) 
 // Crop copies a region; pixels outside src are transparent.
 func Crop(src *image.NRGBA, x, y, w, h int) *image.NRGBA {
 	out := New(w, h)
-	for yy := 0; yy < h; yy++ {
-		for xx := 0; xx < w; xx++ {
-			out.SetNRGBA(xx, yy, src.NRGBAAt(x+xx, y+yy))
-		}
+	sb := src.Bounds()
+	// Visible part of the region, in source coordinates.
+	x0, x1 := max(x, sb.Min.X), min(x+w, sb.Max.X)
+	if x0 >= x1 {
+		return out
+	}
+	for yy := max(y, sb.Min.Y); yy < min(y+h, sb.Max.Y); yy++ {
+		so := src.PixOffset(x0, yy)
+		do := out.PixOffset(x0-x, yy-y)
+		copy(out.Pix[do:do+(x1-x0)*4], src.Pix[so:so+(x1-x0)*4])
 	}
 	return out
 }
@@ -30,10 +36,13 @@ func Over(dst *image.NRGBA, src image.Image, x, y int) {
 
 func FlipH(src *image.NRGBA) *image.NRGBA {
 	b := src.Bounds()
-	out := New(b.Dx(), b.Dy())
-	for y := 0; y < b.Dy(); y++ {
-		for x := 0; x < b.Dx(); x++ {
-			out.SetNRGBA(b.Dx()-1-x, y, src.NRGBAAt(b.Min.X+x, b.Min.Y+y))
+	w, h := b.Dx(), b.Dy()
+	out := New(w, h)
+	for y := 0; y < h; y++ {
+		srow := src.Pix[src.PixOffset(b.Min.X, b.Min.Y+y):]
+		drow := out.Pix[y*out.Stride:]
+		for x := 0; x < w; x++ {
+			copy(drow[(w-1-x)*4:(w-1-x)*4+4], srow[x*4:x*4+4])
 		}
 	}
 	return out
@@ -44,11 +53,15 @@ func Nearest(src *image.NRGBA, w, h int) *image.NRGBA {
 	b := src.Bounds()
 	sw, sh := b.Dx(), b.Dy()
 	out := New(w, h)
+	sx := make([]int, w) // source column byte offset per output column
+	for x := range sx {
+		sx[x] = (2*x + 1) * sw / (2 * w) * 4
+	}
 	for y := 0; y < h; y++ {
-		sy := (2*y + 1) * sh / (2 * h)
-		for x := 0; x < w; x++ {
-			sx := (2*x + 1) * sw / (2 * w)
-			out.SetNRGBA(x, y, src.NRGBAAt(b.Min.X+sx, b.Min.Y+sy))
+		srow := src.Pix[src.PixOffset(b.Min.X, b.Min.Y+(2*y+1)*sh/(2*h)):]
+		drow := out.Pix[y*out.Stride : y*out.Stride+w*4]
+		for x, o := range sx {
+			copy(drow[x*4:x*4+4], srow[o:o+4])
 		}
 	}
 	return out
