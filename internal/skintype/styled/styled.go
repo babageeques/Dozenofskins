@@ -167,7 +167,7 @@ func (mini) Prepare(p skintype.Params) (skintype.RenderFunc, error) {
 
 const (
 	dropsW      = 28
-	dropsH      = 46
+	dropsH      = 32
 	dropsFigure = 0.88
 )
 
@@ -213,40 +213,16 @@ func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back bo
 	}
 	get := func(x, y int) color.NRGBA { return g[y*gw+x] }
 
-	// avg is the alpha-weighted mean of the source block [x0,x1) x [y0,y1), like the mini body.
-	// Where drops shrinks a part (torso and limbs are squeezed vertically) it blends the rows
-	// it skips instead of picking one, so the body keeps its detail.
-	avg := func(x0, y0, x1, y1 int) color.NRGBA {
-		var r, gg, b, a, n int
-		for y := y0; y < y1; y++ {
-			for x := x0; x < x1; x++ {
-				p := px(x, y)
-				r += int(p.R) * int(p.A)
-				gg += int(p.G) * int(p.A)
-				b += int(p.B) * int(p.A)
-				a += int(p.A)
-				n++
-			}
-		}
-		if a == 0 {
-			return color.NRGBA{}
-		}
-		return color.NRGBA{uint8(r / a), uint8(gg / a), uint8(b / a), uint8(a / n)}
-	}
 	// Coordinates are in vanilla cells and vanilla skin pixels; k scales them to sub-cells.
 	fill := func(c0, r0, c1, r1, sx0, sy0, sx1, sy1 int, factor float64, flip, overlay bool) {
 		dw, dh, sw, sh := c1-c0, r1-r0, sx1-sx0, sy1-sy0
 		for dy := 0; dy < dh*k; dy++ {
-			y0 := sy0*k + dy*sh/dh
-			y1 := max(y0+1, sy0*k+((dy+1)*sh+dh-1)/dh)
 			for dx := 0; dx < dw*k; dx++ {
 				sd := dx
 				if flip {
 					sd = dw*k - 1 - dx
 				}
-				x0 := sx0*k + sd*sw/dw
-				x1 := max(x0+1, sx0*k+((sd+1)*sw+dw-1)/dw)
-				p := avg(x0, y0, x1, y1)
+				p := px(sx0*k+sd*sw/dw, sy0*k+dy*sh/dh)
 				if overlay && p.A == 0 {
 					continue
 				}
@@ -297,6 +273,7 @@ func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back bo
 		}
 		return b
 	}
+	fw := pick(back, aw, 4)
 	rArmX := pick(back, 40+8+aw, 44)
 	lArmX := pick(back, 32+8+aw, 36)
 	lSleeveX := pick(back, 48+8+aw, 52)
@@ -309,60 +286,61 @@ func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back bo
 	sideX := pick(back, 0, 16)
 	hatSideX := pick(back, 32, 48)
 
-	// The body keeps the proportions of the mini style: half the head's resolution, one cell per
-	// skin pixel, so it is no longer squeezed. The head stays at two cells per pixel.
-	const (
-		top    = 21 // first body row
-		torso  = 12
-		legTop = top + torso
-		legEnd = legTop + 12
-		tx0    = 9 // torso columns tx0..tx0+8
-	)
-	limb := func(c0, r0, sx, sy int, flip, overlay bool) { // 12 rows tall, fw columns wide
-		fill(c0, r0, c0+aw, r0+12, sx, sy, sx+aw, sy+12, 1, flip, overlay)
+	limb := func(c0, c1, r0, rMain, rEnd, sx, sw, sy int, flip, overlay bool) {
+		const h = 12
+		fill(c0, r0, c1, rMain, sx, sy, sx+sw, sy+h-1, 1, flip, overlay)
+		fill(c0, rMain, c1, rEnd, sx, sy+h-1, sx+sw, sy+h, 1, flip, overlay)
 	}
-	leg := func(c0, sx, sy int, flip, overlay bool) {
-		fill(c0, legTop, c0+4, legEnd, sx, sy, sx+4, sy+12, 1, flip, overlay)
-	}
-	// Screen-left and screen-right slots. From the front the player's right side is on the left.
-	armL, armR := tx0-aw, tx0+8
-	legL, legR := tx0, tx0+4
 
 	// Base layer
 	fillFace(2, 5, 16, 21, faceX, 8, 16, false)
 	fill(16, 5, 24, 21, sideX, 8, sideX+8, 16, 0.78, false, false)
-	fill(tx0, top, tx0+8, top+torso, torsoX, 20, torsoX+8, 32, 1, false, false)
+	fill(6, 21, 17, 25, torsoX, 20, torsoX+8, 32, 1, false, false)
 	if !back {
-		limb(armL, top, rArmX, 20, false, false)
+		limb(3, 6, 21, 25, 26, rArmX, fw, 20, false, false)
 		if legacy {
-			limb(armR, top, rArmX, 20, true, false)
+			limb(17, 24, 21, 25, 26, rArmX, fw, 20, true, false)
 		} else {
-			limb(armR, top, lArmX, 52, false, false)
-		}
-		leg(legL, rLegX, 20, false, false)
-		if legacy {
-			leg(legR, rLegX, 20, true, false)
-		} else {
-			leg(legR, lLegX, 52, false, false)
+			limb(17, 24, 21, 25, 26, lArmX, fw, 52, false, false)
 		}
 	} else {
 		if legacy {
-			limb(armL, top, rArmX, 20, true, false)
-			leg(legL, rLegX, 20, true, false)
+			limb(3, 6, 21, 25, 26, rArmX, fw, 20, true, false)
 		} else {
-			limb(armL, top, lArmX, 52, false, false)
-			leg(legL, lLegX, 52, false, false)
+			limb(3, 6, 21, 25, 26, lArmX, fw, 52, false, false)
 		}
-		limb(armR, top, rArmX, 20, false, false)
-		leg(legR, rLegX, 20, false, false)
+		limb(17, 24, 21, 25, 26, rArmX, fw, 20, false, false)
 	}
+	for cy := 21 * k; cy < 26*k; cy++ {
+		for cx := 21 * k; cx < 24*k; cx++ {
+			set(cx, cy, shade(get(cx, cy), 0.88))
+		}
+	}
+
+	if !back {
+		limb(6, 12, 25, 27, 28, rLegX, 4, 20, false, false)
+		if legacy {
+			limb(12, 17, 25, 27, 28, rLegX, 4, 20, true, false)
+		} else {
+			limb(12, 17, 25, 27, 28, lLegX, 4, 52, false, false)
+		}
+	} else {
+		if legacy {
+			limb(6, 12, 25, 27, 28, rLegX, 4, 20, true, false)
+		} else {
+			limb(6, 12, 25, 27, 28, lLegX, 4, 52, false, false)
+		}
+		limb(12, 17, 25, 27, 28, rLegX, 4, 20, false, false)
+	}
+	fill(17, 26, 19, 27, rLegX, 20, rLegX+4, 31, 0.82, false, false)
+	fill(17, 27, 19, 28, rLegX, 31, rLegX+4, 32, 0.82, false, false)
 
 	edge(2, 5, 16, 21)
 	edge(16, 5, 24, 21)
-	edge(armL, top, armL+aw, top+12)
-	edge(armR, top, armR+aw, top+12)
-	edge(legL, legTop, legL+4, legEnd)
-	edge(legR, legTop, legR+4, legEnd)
+	edge(3, 21, 6, 26)
+	edge(17, 21, 24, 26)
+	edge(6, 25, 12, 28)
+	edge(12, 25, 17, 28)
 
 	// Second layers
 	if opt.Hat && !s.HatFullyOpaque() {
@@ -370,48 +348,52 @@ func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back bo
 		fill(16, 5, 24, 21, hatSideX, 8, hatSideX+8, 16, 0.78, false, true)
 	}
 	if opt.Jacket {
-		fill(tx0, top, tx0+8, top+torso, torsoX, 36, torsoX+8, 48, 1, false, true)
+		fill(6, 21, 17, 25, torsoX, 36, torsoX+8, 48, 1, false, true)
 	}
-	rSleeve := func(c0 int) {
+	rSleeve := func(c0, c1 int) {
 		if opt.RightSleeve {
-			limb(c0, top, rArmX, 36, false, true)
+			limb(c0, c1, 21, 25, 26, rArmX, fw, 36, false, true)
 		}
 	}
-	lSleeve := func(c0 int) {
+	lSleeve := func(c0, c1 int) {
 		if !opt.LeftSleeve {
 			return
 		}
 		if legacy {
-			limb(c0, top, rArmX, 36, true, true)
+			limb(c0, c1, 21, 25, 26, rArmX, fw, 36, true, true)
 		} else {
-			limb(c0, top, lSleeveX, 52, false, true)
+			limb(c0, c1, 21, 25, 26, lSleeveX, fw, 52, false, true)
 		}
 	}
-	rPants := func(c0 int) {
+	rPants := func(c0, c1 int) {
 		if opt.RightPants {
-			leg(c0, rLegX, 36, false, true)
+			limb(c0, c1, 25, 27, 28, rLegX, 4, 36, false, true)
 		}
 	}
-	lPants := func(c0 int) {
+	lPants := func(c0, c1 int) {
 		if !opt.LeftPants {
 			return
 		}
 		if legacy {
-			leg(c0, rLegX, 36, true, true)
+			limb(c0, c1, 25, 27, 28, rLegX, 4, 36, true, true)
 		} else {
-			leg(c0, lPantsX, 52, false, true)
+			limb(c0, c1, 25, 27, 28, lPantsX, 4, 52, false, true)
 		}
 	}
 	if !back {
-		rSleeve(armL)
-		lSleeve(armR)
-		rPants(legL)
-		lPants(legR)
+		rSleeve(3, 6)
+		lSleeve(17, 24)
+		rPants(6, 12)
+		lPants(12, 17)
 	} else {
-		lSleeve(armL)
-		rSleeve(armR)
-		lPants(legL)
-		rPants(legR)
+		lSleeve(3, 6)
+		rSleeve(17, 24)
+		lPants(6, 12)
+		rPants(12, 17)
+	}
+	if opt.RightPants {
+		fill(17, 26, 19, 27, rLegX, 36, rLegX+4, 47, 0.82, false, true)
+		fill(17, 27, 19, 28, rLegX, 47, rLegX+4, 48, 0.82, false, true)
 	}
 
 	scale := float64(size) * dropsFigure / float64(gh)
