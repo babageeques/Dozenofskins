@@ -356,13 +356,7 @@ func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back bo
 	// Second layers
 	if opt.Hat && !s.HatFullyOpaque() {
 		fillFace(2, 5, 16, 21, hatFaceX, 8, 16, true)
-		// Vanilla skins keep the original one-cell offset; on HD skins it would expose the
-		// base side's first column (a dark line on skins with an opaque black side).
-		hs := 17
-		if k > 1 {
-			hs = 16
-		}
-		fill(hs, 5, hs+8, 21, hatSideX, 8, hatSideX+8, 16, 0.78, false, true)
+		fill(16, 5, 24, 21, hatSideX, 8, hatSideX+8, 16, 0.78, false, true)
 	}
 	if opt.Jacket {
 		fill(6, 21, 17, 25, torsoX, 36, torsoX+8, 48, 1, false, true)
