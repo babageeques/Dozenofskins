@@ -47,3 +47,16 @@ func BenchmarkEncode(b *testing.B) {
 		png.Encode(&buf, img)
 	}
 }
+
+func BenchmarkEncodeFast(b *testing.B) {
+	sk, _ := skin.Decode(assets.Steve, false)
+	t, _ := skintype.Get("isobody")
+	f, _ := t.(skintype.Renderer).Prepare(skintype.Params{Q: url.Values{}})
+	img := f(sk, false, 512)
+	enc := png.Encoder{CompressionLevel: png.BestSpeed}
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		var buf bytes.Buffer
+		enc.Encode(&buf, img)
+	}
+}
