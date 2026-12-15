@@ -33,6 +33,7 @@ Query parameters:
 
 - `scale` (0.1-4), `x`, `y` (-2048..2048 px): zoom and move the figure inside the image.
 - `model=slim|classic`: override the arm model (body, bust, 3D, mini, drops, minisideways).
+- `outline=on|off`: drops only; `off` removes the darkened outline around the head, arms and legs.
 - `view=front|back`, `mirror=left|right`: bust, body, pfp, mini, drops, minisideways.
 - `yaw` (-360..360), `pitch` (-90..90): camera for 3dpfp and iso types.
 - `hat`, `jacket`, `sleeves`, `pants`, `lsleeve`, `rsleeve`, `lpants`, `rpants` (`0` hides): bust, body, pfp, 3D, mini, drops, minisideways. `aa` (off, or 1-4): 3D, mini, drops, minisideways.

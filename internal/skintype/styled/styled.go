@@ -180,8 +180,9 @@ func (drops) Prepare(p skintype.Params) (skintype.RenderFunc, error) {
 	if err != nil {
 		return nil, err
 	}
+	outline := p.Flag("outline", true) // outline=0 or off drops the darkened edges
 	return func(s *skin.Skin, slim bool, size int) *image.NRGBA {
-		out := renderDrops(s, size, slim, o, back)
+		out := renderDrops(s, size, slim, o, back, outline)
 		// Drops is drawn facing the other way, so its flip is inverted.
 		if !mirrorLeft {
 			out = imgutil.FlipH(out)
@@ -198,7 +199,7 @@ func shade(c color.NRGBA, f float64) color.NRGBA {
 	return color.NRGBA{r(c.R), r(c.G), r(c.B), c.A}
 }
 
-func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back bool) *image.NRGBA {
+func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back, outline bool) *image.NRGBA {
 	// The grid has k x k sub-cells per drops cell, sampled from the k x k HD blocks of the
 	// skin, so HD detail survives. For k=1 this is the plain 28x32 grid.
 	k := s.K
@@ -346,12 +347,14 @@ func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back bo
 	fill(17, 26, 19, 27, rLegX, 20, rLegX+4, 31, 0.82, false, false)
 	fill(17, 27, 19, 28, rLegX, 31, rLegX+4, 32, 0.82, false, false)
 
-	edge(2, 5, 16, 21)
-	edge(16, 5, 24, 21)
-	edge(3, 21, 6, 26)
-	edge(17, 21, 24, 26)
-	edge(6, 25, 12, 28)
-	edge(12, 25, 17, 28)
+	if outline {
+		edge(2, 5, 16, 21)
+		edge(16, 5, 24, 21)
+		edge(3, 21, 6, 26)
+		edge(17, 21, 24, 26)
+		edge(6, 25, 12, 28)
+		edge(12, 25, 17, 28)
+	}
 
 	// Second layers
 	if opt.Hat && !s.HatFullyOpaque() {
