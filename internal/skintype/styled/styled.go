@@ -205,7 +205,15 @@ func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back bo
 	gw, gh := dropsW*k, dropsH*k
 	legacy := s.Legacy()
 	g := make([]color.NRGBA, gw*gh)
-	px := func(x, y int) color.NRGBA { return s.Image.NRGBAAt(x, y) }
+	// Below the head the skin is read at mini's body pixel size: each 2x2 block of skin pixels is
+	// averaged into one, so the body is coarser than the head the way the mini body is.
+	body := halfRes(s.Image, k, 16*k)
+	px := func(x, y int) color.NRGBA {
+		if y >= 16*k {
+			return body.NRGBAAt(x, y)
+		}
+		return s.Image.NRGBAAt(x, y)
+	}
 	set := func(x, y int, c color.NRGBA) {
 		if x >= 0 && y >= 0 && x < gw && y < gh {
 			g[y*gw+x] = c
@@ -409,4 +417,37 @@ func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back bo
 		}
 	}
 	return img
+}
+
+// halfRes returns a copy of img from row y0 down in which every aligned block of 2k x 2k
+// pixels (2 x 2 vanilla skin pixels) is replaced by its alpha-weighted average.
+func halfRes(img *image.NRGBA, k, y0 int) *image.NRGBA {
+	b := img.Bounds()
+	out := image.NewNRGBA(b)
+	n := 2 * k
+	for by := y0; by < b.Max.Y; by += n {
+		for bx := b.Min.X; bx < b.Max.X; bx += n {
+			var r, g, bl, a, cnt int
+			for y := by; y < min(by+n, b.Max.Y); y++ {
+				for x := bx; x < min(bx+n, b.Max.X); x++ {
+					p := img.NRGBAAt(x, y)
+					r += int(p.R) * int(p.A)
+					g += int(p.G) * int(p.A)
+					bl += int(p.B) * int(p.A)
+					a += int(p.A)
+					cnt++
+				}
+			}
+			if a == 0 {
+				continue
+			}
+			c := color.NRGBA{uint8(r / a), uint8(g / a), uint8(bl / a), uint8(a / cnt)}
+			for y := by; y < min(by+n, b.Max.Y); y++ {
+				for x := bx; x < min(bx+n, b.Max.X); x++ {
+					out.SetNRGBA(x, y, c)
+				}
+			}
+		}
+	}
+	return out
 }
