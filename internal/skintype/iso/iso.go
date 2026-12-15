@@ -4,6 +4,7 @@ package iso
 import (
 	"image"
 	"math"
+	"runtime"
 	"sync"
 
 	"github.com/overtheskins/overtheskins/internal/skin"
@@ -114,6 +115,12 @@ func render(s *skin.Skin, size int, slim bool, azimDeg, elevDeg float64, m mode,
 	light := norm(vec{-0.45, 0.85, 0.55})
 	const amb, dif = 0.5, 0.55
 
+	type screenTri struct {
+		v     [3]vertex
+		shade float64
+		mask  bool
+	}
+	var tris []screenTri
 	for _, pt := range parts {
 		g := pt.g
 		vcount := len(g.pos) / 3
@@ -147,13 +154,48 @@ func render(s *skin.Skin, size int, slim bool, azimDeg, elevDeg float64, m mode,
 				nrm = vec{-nrm[0], -nrm[1], -nrm[2]}
 			}
 			shade := amb + dif*math.Max(0, dot(nrm, light))
-			raster(verts, color, zbuf, w, h, tex, shade, pt.mask)
+			tris = append(tris, screenTri{verts, shade, pt.mask})
 		}
 	}
 
+	// Fill disjoint row bands concurrently; each band sees the triangles in the same
+	// order, so the result is identical to a single sequential pass.
 	img := image.NewNRGBA(image.Rect(0, 0, outSize, outSize))
+	bands := 1
+	if w*h >= 512*512 {
+		bands = min(runtime.GOMAXPROCS(0), 4, outSize)
+	}
+	parallel(bands, outSize, func(lo, hi int) {
+		for i := range tris {
+			t := &tris[i]
+			raster(t.v, color, zbuf, w, h, lo*ss, hi*ss, tex, t.shade, t.mask)
+		}
+		resolve(img, color, w, ss, lo, hi)
+	})
+	return img
+}
+
+// parallel splits [0, n) into bands and runs fn on each concurrently.
+func parallel(bands, n int, fn func(lo, hi int)) {
+	if bands <= 1 {
+		fn(0, n)
+		return
+	}
+	var wg sync.WaitGroup
+	for b := 0; b < bands; b++ {
+		lo, hi := n*b/bands, n*(b+1)/bands
+		wg.Add(1)
+		go func() { defer wg.Done(); fn(lo, hi) }()
+	}
+	wg.Wait()
+}
+
+// resolve box-filters the supersampled rows of output rows [lo, hi) into img.
+func resolve(img *image.NRGBA, color []byte, w, ss, lo, hi int) {
+	outSize := img.Bounds().Dx()
+
 	n := ss * ss
-	for y := 0; y < outSize; y++ {
+	for y := lo; y < hi; y++ {
 		for x := 0; x < outSize; x++ {
 			var r, g, b, a int
 			for dy := 0; dy < ss; dy++ {
@@ -169,7 +211,6 @@ func render(s *skin.Skin, size int, slim bool, azimDeg, elevDeg float64, m mode,
 			img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = byte(r/n), byte(g/n), byte(b/n), byte(a/n)
 		}
 	}
-	return img
 }
 
 // buffers are the per-render supersampled colour and depth planes, reused between renders.

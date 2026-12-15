@@ -121,12 +121,14 @@ func buildBox(size [3]float64, origin [2]float64, tex [3]float64, keep float64) 
 
 type vertex struct{ sx, sy, z, iw, u, v float64 }
 
-func raster(v [3]vertex, color []byte, zbuf []float32, w, h int, tex *texture, shade float64, mask bool) {
+// raster draws one triangle into the rows [y0, y1) of the buffers, so disjoint row bands
+// can be filled concurrently without sharing any pixel.
+func raster(v [3]vertex, color []byte, zbuf []float32, w, h, y0, y1 int, tex *texture, shade float64, mask bool) {
 	a, b, c := v[0], v[1], v[2]
 	minX := clampInt(int(math.Floor(math.Min(a.sx, math.Min(b.sx, c.sx)))), 0, w-1)
 	maxX := clampInt(int(math.Ceil(math.Max(a.sx, math.Max(b.sx, c.sx)))), 0, w-1)
-	minY := clampInt(int(math.Floor(math.Min(a.sy, math.Min(b.sy, c.sy)))), 0, h-1)
-	maxY := clampInt(int(math.Ceil(math.Max(a.sy, math.Max(b.sy, c.sy)))), 0, h-1)
+	minY := clampInt(int(math.Floor(math.Min(a.sy, math.Min(b.sy, c.sy)))), max(0, y0), h-1)
+	maxY := clampInt(int(math.Ceil(math.Max(a.sy, math.Max(b.sy, c.sy)))), 0, min(h, y1)-1)
 
 	area := (b.sx-a.sx)*(c.sy-a.sy) - (b.sy-a.sy)*(c.sx-a.sx)
 	if math.Abs(area) < 1e-9 {
@@ -146,11 +148,16 @@ func raster(v [3]vertex, color []byte, zbuf []float32, w, h int, tex *texture, s
 		w0 := ((b.sx-px)*(c.sy-py) - (b.sy-py)*(c.sx-px)) * inv
 		w1 := ((c.sx-px)*(a.sy-py) - (c.sy-py)*(a.sx-px)) * inv
 		row := y * w
+		inside := false
 		for x := minX; x <= maxX; x, w0, w1 = x+1, w0+dw0x, w1+dw1x {
 			w2 := 1 - w0 - w1
 			if (w0 < 0 || w1 < 0 || w2 < 0) && (w0 > 0 || w1 > 0 || w2 > 0) {
+				if inside {
+					break // a triangle's row span is contiguous: nothing more to the right
+				}
 				continue
 			}
+			inside = true
 			z := float32(w0*a.z + w1*b.z + w2*c.z)
 			zi := row + x
 			if z >= zbuf[zi] {
