@@ -1,7 +1,6 @@
 package service
 
 import (
-	"encoding/json"
 	"log/slog"
 	"strings"
 	"time"
@@ -12,14 +11,13 @@ import (
 // ---- disk persistence ----
 
 // Disk entries are binary: magic 'B', status, flags (1 = slim), source length, source, raw PNG.
-// Entries from older versions are JSON (first byte '{') and are still read.
 const diskMagic = 'B'
 
 type diskEntry struct {
-	Status Status `json:"s"`
-	Slim   bool   `json:"m,omitempty"`
-	Source string `json:"p,omitempty"`
-	PNG    []byte `json:"d,omitempty"`
+	Status Status
+	Slim   bool
+	Source string
+	PNG    []byte
 }
 
 func encodeDisk(e diskEntry) []byte {
@@ -38,10 +36,6 @@ func encodeDisk(e diskEntry) []byte {
 }
 
 func decodeDisk(data []byte) (diskEntry, bool) {
-	if len(data) > 0 && data[0] == '{' {
-		var e diskEntry
-		return e, json.Unmarshal(data, &e) == nil
-	}
 	if len(data) < 4 || data[0] != diskMagic || len(data) < 4+int(data[3]) {
 		return diskEntry{}, false
 	}

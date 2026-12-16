@@ -71,7 +71,7 @@ Responses carry `Cache-Control` and `ETag` (304 on match). Limits: 120 requests/
 | `RATE_LIMIT_PER_MINUTE` (0 = off) | `120` |
 | `RENDER_MAX_CONCURRENCY` | CPU count |
 | `RENDER_MAX_QUEUE` | 16 x concurrency |
-| `DRASL_URL` (base URL of your Drasl instance; Drasl is disabled when unset) | unset |
+| `DRASL_URL` (base URL of a Drasl instance; `off` disables Drasl) | `https://drasl.unmojang.org` |
 | `EXTRA_BLESSING_SITES` (up to two more Blessing Skin server URLs, comma separated; priority 8 and 9, added last) | unset |
 | `CACHE_DIR` (persistent cache, empty = memory only) | `cache` (`/data/cache` in Docker, a volume) |
 | `CACHE_MAX_MB` (oldest entries are deleted above this) | `512` |
