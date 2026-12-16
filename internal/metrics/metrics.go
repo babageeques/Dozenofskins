@@ -144,3 +144,11 @@ func Write(w io.Writer) {
 	}
 	mu.Unlock()
 }
+
+// Reset clears every counter and latency. It exists so tests do not leak state into each other.
+func Reset() {
+	mu.Lock()
+	provs = map[string]*provStats{}
+	counts = map[string]uint64{}
+	mu.Unlock()
+}

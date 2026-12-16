@@ -68,6 +68,7 @@ func TestStaleKeptWhenRefreshFails(t *testing.T) {
 }
 
 func TestAdaptiveWait(t *testing.T) {
+	metrics.Reset()
 	p := &fakeProv{name: "ad-a", id: 33}
 	s := newSvc(t, 300*time.Millisecond, p)
 	if s.wait(p) != 300*time.Millisecond {

@@ -1,9 +1,8 @@
-# Skin API docs
+# Docs and playground page
 
-Static site (HTML, CSS, JS; no build, no dependencies).
+The page is embedded into the binary (`go:embed`) and served by the API at `/`. There is no build step and no dependencies: edit the files in `static/` and restart the server.
 
-```bash
-static-web-server --host 0.0.0.0 --port 8080 --root static
-```
-
-Set the API address in the header field, with `?api=https://host`, or via `DEFAULT_BASE` in `script.js`. Empty means same origin. Previews use the player MegalodonUwU.
+- `index.html` holds the prose. The API description (types, parameters, routes) lives once, in `script.js`, and feeds both the docs tables and the playground.
+- The "How it works (live)" tab calls `GET /trace/{player}` and `GET /providers`.
+- The server sends `style-src 'self'`, so scripts must set styles through `element.style`, never inline `style` attributes.
+- Set the API address with the header field or `?api=https://host`. Empty means same origin.

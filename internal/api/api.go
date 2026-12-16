@@ -73,6 +73,7 @@ func New(cfg config.Config, svc *service.Service) http.Handler {
 		writeJSON(w, map[string]string{"status": "ok"})
 	})
 	m.HandleFunc("GET /providers", s.providersStatus)
+	m.HandleFunc("GET /trace/{player}", s.trace)
 	m.HandleFunc("GET /metrics", s.metricsText)
 	m.HandleFunc("GET /{a}/{b}", s.dispatch)
 	m.HandleFunc("GET /{a}/{b}/{c}", s.dispatch)

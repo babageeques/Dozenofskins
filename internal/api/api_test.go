@@ -58,3 +58,15 @@ func TestRateLimit(t *testing.T) {
 		t.Fatalf("health limited: %d", got)
 	}
 }
+
+func TestTraceValidation(t *testing.T) {
+	h := handler(t, 0)
+	for path, want := range map[string]int{
+		"/trace/bad%20name":        400,
+		"/trace/Notch?priority=11": 400,
+	} {
+		if got := get(h, path).Code; got != want {
+			t.Errorf("%s: got %d want %d", path, got, want)
+		}
+	}
+}

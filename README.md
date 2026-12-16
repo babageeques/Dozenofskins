@@ -5,7 +5,7 @@ A self-hosted Minecraft skin rendering API written in Go. Give it a player name 
 - Skin sources (providers) and render styles (skin types) are plugins that register themselves; the core never names a concrete one.
 - Sources are queried in priority order with a staggered fallback, so a slow or dead source does not stall a request.
 - Results are cached in memory and, optionally, on disk. There is no external database.
-- A docs and playground page is served at `/`.
+- A docs page, live lookup tracer and playground are served at `/`. The "How it works (live)" tab shows each source's timeline for a real lookup and the current source health.
 
 ## Quick start
 
@@ -35,6 +35,7 @@ GET /skin/{username}                      raw texture, X-Skin-Model: slim|classi
 GET /download/{username}                  raw texture as a file
 GET /cape/{username}                      raw cape texture (404 when none; 3D viewer shows it, ?cape=false hides it)
 GET /capefront/{username}[/{size}]        the outside of the cape as an image
+GET /trace/{username}                     runs one uncached lookup and returns what each source did and when (?priority=); used by the live docs tab
 GET /providers                            sources with priority digit, capabilities and recent health
 GET /metrics                              Prometheus metrics
 GET /health
@@ -94,7 +95,7 @@ internal/service       lookup pipeline: ordering, stagger, stale-while-revalidat
 internal/provider      skin sources (one package each) and the registry
 internal/skintype      renderers (avatar, bust, body, iso, 3D viewer, ...) and the registry
 internal/cache, diskcache   memory and disk caches
-internal/site          embedded docs and playground
+internal/site          embedded docs, live tracer and playground
 ```
 
 ## Development

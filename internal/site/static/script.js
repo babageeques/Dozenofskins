@@ -90,7 +90,7 @@
   /* ---------- base URL ---------- */
   const baseInput = $("#base");
   const qs = new URLSearchParams(location.search);
-  baseInput.value = (qs.get("api") || localStorage.getItem("ots-base") || DEFAULT_BASE).replace(/\/+$/, "");
+  baseInput.value = (qs.get("api") || localStorage.getItem("skinapi-base") || DEFAULT_BASE).replace(/\/+$/, "");
   const apiBase = () => baseInput.value.trim().replace(/\/+$/, "");
   const shownBase = () => apiBase() || location.origin;
 
@@ -103,7 +103,7 @@
 
   /* ---------- tabs ---------- */
   const tabs = $$('[role=tab]');
-  const panels = { "tab-docs": $("#panel-docs"), "tab-play": $("#panel-play") };
+  const panels = { "tab-docs": $("#panel-docs"), "tab-live": $("#panel-live"), "tab-play": $("#panel-play") };
   let playReady = false;
 
   function selectTab(tab, { focus = false, hash = true } = {}) {
@@ -115,9 +115,10 @@
     }
     if (focus) tab.focus({ preventScroll: true });
     if (!(tab.id === 'tab-docs' && location.hash.startsWith('#d-'))) scrollTo(0, 0);
-    if (hash && !(tab.id === "tab-play" && location.hash.startsWith("#playground"))) history.replaceState(null, "", tab.id === "tab-play" ? "#playground" : "#docs");
+    if (hash && !(tab.id === "tab-play" && location.hash.startsWith("#playground"))) history.replaceState(null, "", { "tab-play": "#playground", "tab-live": "#live" }[tab.id] || "#docs");
     if (tab.id === "tab-play") initPlayground();
-    document.title = (tab.id === "tab-play" ? "Playground" : "Documentation") + " · Skin API";
+    if (tab.id === "tab-live") startLive(); else stopLive();
+    document.title = ({ "tab-play": "Playground", "tab-live": "How it works" }[tab.id] || "Documentation") + " · Skin API";
   }
   tabs.forEach(t => t.addEventListener("click", () => selectTab(t)));
   $(".tabs").addEventListener("keydown", e => {
@@ -133,12 +134,102 @@
     if (hash.startsWith("#playground")) {
       if (playReady && loadFromHash()) syncAll();
       selectTab($("#tab-play"), { hash: false });
+    } else if (hash.startsWith("#live")) {
+      selectTab($("#tab-live"), { hash: false });
     } else {
       selectTab($("#tab-docs"), { hash: false });
       if (hash.length > 1) $(CSS.escape ? "#" + CSS.escape(hash.slice(1)) : hash)?.scrollIntoView();
     }
   }
   addEventListener("hashchange", routeFromHash);
+
+
+  /* ---------- live: lookup trace and source health ---------- */
+  const OUTCOME_TEXT = { found: "found", not_found: "not found", error: "error", skipped: "skipped", breaker_open: "paused", cancelled: "cancelled", not_asked: "not asked" };
+  let healthTimer = null;
+
+  async function loadHealth() {
+    const body = $("#health-rows");
+    try {
+      const data = await (await fetch(apiBase() + "/providers")).json();
+      body.replaceChildren(...data.providers.map(p => {
+        const st = p.stats || {};
+        return h("tr", {},
+          h("td", { text: String(p.priority) }),
+          h("td", { text: p.name }),
+          h("td", { text: String(st.found || 0) }),
+          h("td", { text: String(st.notFound || 0) }),
+          h("td", { text: String(st.failed || 0) }),
+          h("td", { text: st.avgMillis ? Math.round(st.avgMillis) + " ms" : "-" }),
+          h("td", { text: st.lastErrorText || "-" }));
+      }));
+    } catch {
+      body.replaceChildren(h("tr", {}, h("td", { colspan: "7", text: "Status is not available from this base URL." })));
+    }
+  }
+  function startLive() {
+    loadHealth();
+    clearInterval(healthTimer);
+    healthTimer = setInterval(() => { if (!document.hidden) loadHealth(); }, 5000);
+  }
+  function stopLive() { clearInterval(healthTimer); healthTimer = null; }
+
+  function drawTrace(t) {
+    const total = Math.max(t.totalMs, 1);
+    const scale = Math.max(total, t.staggerMs * 2, 100);
+    const pct = ms => (ms / scale * 100).toFixed(2) + "%";
+    const rows = [...t.events].sort((a, b) => t.order.indexOf(a.provider) - t.order.indexOf(b.provider)).map(e => {
+      const w = Math.max(e.endMs - e.startMs, 0);
+      const bar = h("div", { class: "bar " + e.outcome + (e.winner ? " winner" : "") });
+      bar.style.left = pct(e.startMs); // CSSOM, because the CSP forbids inline style attributes
+      bar.style.width = pct(w);
+      const note = e.outcome === "not_asked" ? "not needed" : `${OUTCOME_TEXT[e.outcome] || e.outcome}, ${w} ms` + (e.error ? ": " + e.error : "");
+      return h("div", { class: "lane" },
+        h("span", { class: "lane-name", text: e.provider }),
+        h("div", { class: "track" }, bar),
+        h("span", { class: "lane-note", text: note }));
+    });
+    $("#t-chart").replaceChildren(...rows,
+      h("div", { class: "axis" }, h("span", { text: "0 ms" }), h("span", { text: `head start ${t.staggerMs} ms` }), h("span", { text: scale + " ms" })));
+    const cache = { fresh: "A normal request would be answered from a fresh cache entry.", stale: "A normal request would get a stale copy now and refresh it in the background.", miss: "A normal request would run this same lookup." }[t.cacheState];
+    const sum = $("#t-summary");
+    sum.hidden = false;
+    sum.replaceChildren(
+      h("p", {}, t.status === "found" ? `Found on ${t.source} in ${t.totalMs} ms.` : t.status === "not_found" ? `No source knows this player (${t.totalMs} ms). The API would serve the default skin.` : `Sources were unavailable (${t.totalMs} ms). The API would serve a saved copy or the default skin.`),
+      h("p", { class: "mute", text: cache }));
+  }
+
+  $("#trace-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const user = $("#t-user").value.trim();
+    const status = $("#t-status"), btn = $("#t-go");
+    if (!NAME_RE.test(user)) { status.textContent = "Enter a player name (1 to 36 characters)."; status.classList.add("err"); return; }
+    status.classList.remove("err");
+    status.textContent = "Running a real lookup";
+    btn.disabled = true;
+    try {
+      const q = $("#t-priority").value.trim();
+      const res = await fetch(`${apiBase()}/trace/${encodeURIComponent(user)}${q ? "?priority=" + encodeURIComponent(q) : ""}`);
+      if (!res.ok) throw new Error((await res.text()).trim().slice(0, 160) || res.statusText);
+      const t = await res.json();
+      status.textContent = "Done";
+      drawTrace(t);
+      const img = $("#t-img");
+      if (t.status === "found") {
+        img.src = buildUrl("bust", user, { size: 160 });
+        img.hidden = false;
+        $("#t-img-note").textContent = `Bust render of ${user}.`;
+      } else {
+        img.hidden = true;
+        $("#t-img-note").textContent = "No skin to show.";
+      }
+    } catch (err) {
+      status.textContent = "Trace failed: " + err.message;
+      status.classList.add("err");
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   /* ---------- lazy previews ---------- */
   const lazy = new IntersectionObserver(entries => {
@@ -468,7 +559,7 @@
   loadSources();
 
   baseInput.addEventListener("change", () => {
-    localStorage.setItem("ots-base", apiBase());
+    localStorage.setItem("skinapi-base", apiBase());
     $$("[data-base]").forEach(s => s.textContent = shownBase());
     resetThumbs();
     if (playReady) update();

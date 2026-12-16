@@ -33,6 +33,7 @@
   <div class="tabs-wrap">
     <div class="tabs" role="tablist" aria-label="Sections">
       <button role="tab" id="tab-docs" aria-controls="panel-docs" aria-selected="true" tabindex="0">Documentation</button>
+      <button role="tab" id="tab-live" aria-controls="panel-live" aria-selected="false" tabindex="-1">How it works (live)</button>
       <button role="tab" id="tab-play" aria-controls="panel-play" aria-selected="false" tabindex="-1">Playground</button>
     </div>
   </div>
@@ -145,6 +146,68 @@
           </ul>
         </section>
       </article>
+    </div>
+  </section>
+
+  <!-- ============ HOW IT WORKS (LIVE) ============ -->
+  <section id="panel-live" role="tabpanel" aria-labelledby="tab-live" tabindex="0" hidden>
+    <div class="live">
+      <div class="live-intro">
+        <h1>Watch a lookup happen</h1>
+        <p>Type a player and press Trace. The server runs one real lookup that skips its cache and shows what every source did and when. Nothing from a trace is stored.</p>
+        <form class="trace-form" id="trace-form" autocomplete="off">
+          <label for="t-user">Player</label>
+          <input id="t-user" value="MegalodonUwU" maxlength="36" spellcheck="false">
+          <label for="t-priority">Priority</label>
+          <input id="t-priority" placeholder="default" inputmode="numeric" pattern="[1-9]*" maxlength="9">
+          <button class="btn" id="t-go" type="submit">Trace lookup</button>
+        </form>
+      </div>
+
+      <div class="live-grid">
+        <div class="card">
+          <h2>Timeline</h2>
+          <p class="status" id="t-status" role="status">Press Trace to run a lookup.</p>
+          <div id="t-summary" class="summary" hidden></div>
+          <div id="t-chart" class="chart" aria-label="Provider timeline"></div>
+          <ul class="legend">
+            <li><i class="k found"></i>found, used</li>
+            <li><i class="k not_found"></i>not found</li>
+            <li><i class="k error"></i>error</li>
+            <li><i class="k cancelled"></i>cancelled, an earlier source answered</li>
+            <li><i class="k skipped"></i>skipped, cannot answer this request</li>
+            <li><i class="k breaker_open"></i>paused, failing recently</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h2>Result</h2>
+          <div class="checker small"><img id="t-img" alt="Skin found by the trace" hidden></div>
+          <p class="mute" id="t-img-note"></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Sources right now</h2>
+        <p class="mute">Refreshes every 5 seconds from <code>/providers</code>. Average time and success counts cover calls since the server started.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Source</th><th>Found</th><th>Not found</th><th>Failed</th><th>Avg</th><th>Last error</th></tr></thead>
+            <tbody id="health-rows"><tr><td colspan="7">Loading</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card prose">
+        <h2>What happens on a request</h2>
+        <ol class="steps">
+          <li><b>Cache.</b> The server checks memory, then disk. A fresh hit is answered at once. A stale hit is answered at once too, and refreshed in the background.</li>
+          <li><b>Ask sources in order.</b> The first source is asked. The next one starts after a short head start (the stagger), or immediately if the previous says the player does not exist.</li>
+          <li><b>First in order wins.</b> A faster source further down never beats an earlier source that has the player, so the answer is the same as asking one by one.</li>
+          <li><b>Protect sources.</b> A source that keeps failing is paused for a while and skipped. Sources that cannot answer a request (a UUID, or a non-Latin name) are skipped.</li>
+          <li><b>Render.</b> The skin is drawn at the requested type and size, cached, and sent with an ETag.</li>
+          <li><b>If everything is down.</b> An older saved copy is served instead of an error.</li>
+        </ol>
+      </div>
     </div>
   </section>
 
