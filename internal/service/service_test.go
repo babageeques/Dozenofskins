@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/overtheskins/overtheskins/internal/skin"
-	_ "github.com/overtheskins/overtheskins/internal/provider/all"
+	_ "skinapi/internal/provider/all"
+	"skinapi/internal/skin"
 )
 
 func TestOrder(t *testing.T) {

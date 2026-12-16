@@ -3,15 +3,15 @@ package bench
 import (
 	"bytes"
 	"fmt"
-	"github.com/overtheskins/overtheskins/internal/imgutil"
 	"image/png"
 	"net/url"
+	"skinapi/internal/imgutil"
 	"testing"
 
-	"github.com/overtheskins/overtheskins/internal/assets"
-	"github.com/overtheskins/overtheskins/internal/skin"
-	"github.com/overtheskins/overtheskins/internal/skintype"
-	_ "github.com/overtheskins/overtheskins/internal/skintype/all"
+	"skinapi/internal/assets"
+	"skinapi/internal/skin"
+	"skinapi/internal/skintype"
+	_ "skinapi/internal/skintype/all"
 )
 
 func BenchmarkRender(b *testing.B) {

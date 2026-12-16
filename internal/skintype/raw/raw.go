@@ -5,8 +5,8 @@ import (
 	"mime"
 	"net/http"
 
-	"github.com/overtheskins/overtheskins/internal/skin"
-	"github.com/overtheskins/overtheskins/internal/skintype"
+	"skinapi/internal/skin"
+	"skinapi/internal/skintype"
 )
 
 func init() {

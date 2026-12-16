@@ -6,9 +6,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/overtheskins/overtheskins/internal/provider"
-	"github.com/overtheskins/overtheskins/internal/provider/yggdrasil"
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/provider"
+	"skinapi/internal/provider/yggdrasil"
+	"skinapi/internal/skin"
 )
 
 func init() {
@@ -32,11 +32,18 @@ func (p *Drasl) Fetch(ctx context.Context, player string) (*skin.Skin, error) {
 	return p.c.Fetch(ctx, player)
 }
 
-// draslRoot builds the API root from DRASL_URL (the base URL of your Drasl
-// instance, e.g. https://drasl.example.com). Unset disables the provider.
+// defaultURL is the public Unmojang Drasl instance, used when DRASL_URL is unset.
+const defaultURL = "https://drasl.unmojang.org"
+
+// draslRoot builds the API root from DRASL_URL (the base URL of a Drasl instance,
+// e.g. https://drasl.example.com). Unset uses the public Unmojang instance; set it
+// to "off" to disable the provider.
 func draslRoot() string {
 	u := strings.TrimRight(strings.TrimSpace(os.Getenv("DRASL_URL")), "/")
-	if u == "" {
+	switch u {
+	case "":
+		u = defaultURL
+	case "off":
 		return ""
 	}
 	return u + "/authlib-injector"

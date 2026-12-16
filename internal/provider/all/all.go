@@ -2,12 +2,12 @@
 package all
 
 import (
-	_ "github.com/overtheskins/overtheskins/internal/provider/blessingskin"
-	_ "github.com/overtheskins/overtheskins/internal/provider/drasl"
-	_ "github.com/overtheskins/overtheskins/internal/provider/elyby"
-	_ "github.com/overtheskins/overtheskins/internal/provider/extrasites"
-	_ "github.com/overtheskins/overtheskins/internal/provider/littleskin"
-	_ "github.com/overtheskins/overtheskins/internal/provider/mojang"
-	_ "github.com/overtheskins/overtheskins/internal/provider/skmedix"
-	_ "github.com/overtheskins/overtheskins/internal/provider/tlauncher"
+	_ "skinapi/internal/provider/blessingskin"
+	_ "skinapi/internal/provider/drasl"
+	_ "skinapi/internal/provider/elyby"
+	_ "skinapi/internal/provider/extrasites"
+	_ "skinapi/internal/provider/littleskin"
+	_ "skinapi/internal/provider/mojang"
+	_ "skinapi/internal/provider/skmedix"
+	_ "skinapi/internal/provider/tlauncher"
 )

@@ -5,7 +5,7 @@ import (
 	"math"
 	"sync"
 
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/skin"
 )
 
 // Small software rasterizer (no GPU). Port of tinybrickboy/mcskin-api internal/render/tiny3d.go (MIT).

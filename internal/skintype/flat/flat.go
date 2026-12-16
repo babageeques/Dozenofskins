@@ -4,9 +4,9 @@ package flat
 import (
 	"image"
 
-	"github.com/overtheskins/overtheskins/internal/imgutil"
-	"github.com/overtheskins/overtheskins/internal/skin"
-	"github.com/overtheskins/overtheskins/internal/skintype"
+	"skinapi/internal/imgutil"
+	"skinapi/internal/skin"
+	"skinapi/internal/skintype"
 )
 
 func init() {

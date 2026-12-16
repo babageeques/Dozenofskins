@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/overtheskins/overtheskins/internal/assets"
-	"github.com/overtheskins/overtheskins/internal/diskcache"
-	"github.com/overtheskins/overtheskins/internal/provider"
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/assets"
+	"skinapi/internal/diskcache"
+	"skinapi/internal/provider"
+	"skinapi/internal/skin"
 )
 
 // fakeProv answers after delay with err or a skin. Registered once per test under a unique name.

@@ -8,8 +8,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/overtheskins/overtheskins/internal/skin"
-	"github.com/overtheskins/overtheskins/internal/skintype"
+	"skinapi/internal/skin"
+	"skinapi/internal/skintype"
 )
 
 const (

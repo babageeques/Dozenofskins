@@ -15,7 +15,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/skin"
 )
 
 // RenderFunc draws one image. slim is already resolved (?model, source metadata, pixel detection).

@@ -4,8 +4,8 @@ package viewer
 import (
 	"net/http"
 
-	"github.com/overtheskins/overtheskins/internal/skin"
-	"github.com/overtheskins/overtheskins/internal/skintype"
+	"skinapi/internal/skin"
+	"skinapi/internal/skintype"
 )
 
 func init() { skintype.Register(page{}) }
@@ -27,7 +27,7 @@ const html = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>OverTheSkins 3D Viewer</title>
+<title>Skin API 3D Viewer</title>
 <link rel="icon" id="favicon" type="image/png" href="data:,">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0f172a; }
@@ -47,7 +47,7 @@ const html = `<!DOCTYPE html>
   let username = location.pathname.split("/").filter(Boolean)[1] || "";
   try { username = decodeURIComponent(username); } catch {}
   const encoded = encodeURIComponent(username);
-  document.title = username + " · OverTheSkins 3D";
+  document.title = username + " · Skin API 3D";
   document.getElementById("favicon").href = "/avatar/" + encoded + "?size=64";
 
   const bg = params.get("bg") || "";

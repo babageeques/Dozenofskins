@@ -5,18 +5,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/overtheskins/overtheskins/internal/metrics"
+	"skinapi/internal/metrics"
 )
 
-func TestDiskCodecRoundTripAndLegacyJSON(t *testing.T) {
+func TestDiskCodecRoundTrip(t *testing.T) {
 	in := diskEntry{Status: Found, Slim: true, Source: "mojang", PNG: []byte{1, 2, 3}}
 	out, ok := decodeDisk(encodeDisk(in))
 	if !ok || out.Slim != true || out.Source != "mojang" || string(out.PNG) != "\x01\x02\x03" || out.Status != Found {
 		t.Fatalf("round trip: %+v %v", out, ok)
 	}
-	old, ok := decodeDisk([]byte(`{"s":0,"m":true,"p":"elyby","d":"AQID"}`))
-	if !ok || old.Source != "elyby" || !old.Slim || len(old.PNG) != 3 {
-		t.Fatalf("legacy json: %+v %v", old, ok)
+	if _, ok := decodeDisk([]byte(`{"s":0}`)); ok {
+		t.Fatal("an entry without the binary magic must be rejected")
 	}
 	if _, ok := decodeDisk([]byte("B")); ok {
 		t.Fatal("truncated entry must be rejected")
@@ -68,6 +67,7 @@ func TestStaleKeptWhenRefreshFails(t *testing.T) {
 }
 
 func TestAdaptiveWait(t *testing.T) {
+	metrics.Reset()
 	p := &fakeProv{name: "ad-a", id: 33}
 	s := newSvc(t, 300*time.Millisecond, p)
 	if s.wait(p) != 300*time.Millisecond {

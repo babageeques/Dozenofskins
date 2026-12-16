@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/overtheskins/overtheskins/internal/provider/httpx"
-	"github.com/overtheskins/overtheskins/internal/provider/yggdrasil"
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/provider/httpx"
+	"skinapi/internal/provider/yggdrasil"
+	"skinapi/internal/skin"
 )
 
 // Site talks to one Blessing Skin server.

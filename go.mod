@@ -1,4 +1,4 @@
-module github.com/overtheskins/overtheskins
+module skinapi
 
 go 1.23
 

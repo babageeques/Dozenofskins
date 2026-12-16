@@ -21,6 +21,7 @@ type Config struct {
 	ProviderStaggerMS  int // head start a provider gets before the next is asked too
 	MissTTLSeconds     int // how long an unknown player is remembered (MISS_TTL_SECONDS, default 120)
 	LogJSON            bool
+	DisableSite        bool // DISABLE_SITE=true serves only the API: no docs page, no /trace or /timings
 }
 
 func Load() Config {
@@ -37,6 +38,7 @@ func Load() Config {
 		ProviderStaggerMS:  envInt("PROVIDER_STAGGER_MS", 300),
 		MissTTLSeconds:     envInt("MISS_TTL_SECONDS", 120),
 		LogJSON:            env("LOG_FORMAT", "text") == "json",
+		DisableSite:        isTrue(env("DISABLE_SITE", "false")),
 	}
 	// Servers from EXTRA_BLESSING_SITES register as extra1/extra2; use them as the last fallbacks.
 	extras := 0
@@ -52,6 +54,14 @@ func Load() Config {
 		}
 	}
 	return c
+}
+
+func isTrue(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }
 
 func split(s string) []string {

@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/overtheskins/overtheskins/internal/assets"
-	"github.com/overtheskins/overtheskins/internal/config"
-	"github.com/overtheskins/overtheskins/internal/provider"
-	"github.com/overtheskins/overtheskins/internal/service"
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/assets"
+	"skinapi/internal/config"
+	"skinapi/internal/provider"
+	"skinapi/internal/service"
+	"skinapi/internal/skin"
 )
 
 // capeProv has a cape (a 64x64 PNG is a valid cape size) for "caped" and none for anyone else.
@@ -98,7 +98,7 @@ func TestProvidersAndMetrics(t *testing.T) {
 	}
 
 	m := get(h, "/metrics")
-	if m.Code != 200 || !strings.Contains(m.Body.String(), `overtheskins_provider_requests_total{provider="apitest-cape",result="found"}`) {
+	if m.Code != 200 || !strings.Contains(m.Body.String(), `skinapi_provider_requests_total{provider="apitest-cape",result="found"}`) {
 		t.Fatalf("/metrics: %d %s", m.Code, m.Body.String())
 	}
 }

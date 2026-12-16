@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/overtheskins/overtheskins/internal/provider/httpx"
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/provider/httpx"
+	"skinapi/internal/skin"
 )
 
 func mkPNG(w, h int) []byte {

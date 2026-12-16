@@ -2,9 +2,9 @@
 package all
 
 import (
-	_ "github.com/overtheskins/overtheskins/internal/skintype/flat"
-	_ "github.com/overtheskins/overtheskins/internal/skintype/iso"
-	_ "github.com/overtheskins/overtheskins/internal/skintype/raw"
-	_ "github.com/overtheskins/overtheskins/internal/skintype/styled"
-	_ "github.com/overtheskins/overtheskins/internal/skintype/viewer"
+	_ "skinapi/internal/skintype/flat"
+	_ "skinapi/internal/skintype/iso"
+	_ "skinapi/internal/skintype/raw"
+	_ "skinapi/internal/skintype/styled"
+	_ "skinapi/internal/skintype/viewer"
 )

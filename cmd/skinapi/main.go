@@ -10,12 +10,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/overtheskins/overtheskins/internal/api"
-	"github.com/overtheskins/overtheskins/internal/config"
-	"github.com/overtheskins/overtheskins/internal/diskcache"
-	_ "github.com/overtheskins/overtheskins/internal/provider/all"
-	"github.com/overtheskins/overtheskins/internal/service"
-	_ "github.com/overtheskins/overtheskins/internal/skintype/all"
+	"skinapi/internal/api"
+	"skinapi/internal/config"
+	"skinapi/internal/diskcache"
+	_ "skinapi/internal/provider/all"
+	"skinapi/internal/service"
+	_ "skinapi/internal/skintype/all"
 )
 
 func main() {

@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/skin"
 )
 
-const UserAgent = "OverTheSkins/1.0"
+const UserAgent = "SkinAPI/1.0"
 
 type Client struct {
 	name    string

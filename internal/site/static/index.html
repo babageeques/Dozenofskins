@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OverTheSkins API · Docs &amp; Playground</title>
-<meta name="description" content="Documentation and live playground for the OverTheSkins Minecraft skin rendering API.">
+<title>Skin API · Docs &amp; Playground</title>
+<meta name="description" content="Documentation and live playground for the Minecraft skin rendering API.">
 <meta name="theme-color" content="#0d6b4f">
 <meta property="og:type" content="website">
-<meta property="og:title" content="OverTheSkins API · Docs & Playground">
+<meta property="og:title" content="Skin API · Docs & Playground">
 <meta property="og:description" content="Render any Minecraft skin with a URL. Live previews and an interactive playground.">
 <meta property="og:image" content="{{ORIGIN}}/bust/MegalodonUwU?size=512">
 <meta name="twitter:card" content="summary">
@@ -20,9 +20,9 @@
 
 <header class="top">
   <div class="top-inner">
-    <a class="brand" href="#docs" aria-label="OverTheSkins home">
+    <a class="brand" href="#docs" aria-label="Skin API home">
       <span class="brand-mark" aria-hidden="true"></span>
-      <span>OverTheSkins<small>API reference</small></span>
+      <span>Skin API<small>API reference</small></span>
     </a>
     <label class="base">
       <span>API base URL</span>
@@ -33,6 +33,7 @@
   <div class="tabs-wrap">
     <div class="tabs" role="tablist" aria-label="Sections">
       <button role="tab" id="tab-docs" aria-controls="panel-docs" aria-selected="true" tabindex="0">Documentation</button>
+      <button role="tab" id="tab-live" aria-controls="panel-live" aria-selected="false" tabindex="-1">How it works (live)</button>
       <button role="tab" id="tab-play" aria-controls="panel-play" aria-selected="false" tabindex="-1">Playground</button>
     </div>
   </div>
@@ -58,7 +59,7 @@
       <article class="prose">
         <section id="d-overview">
           <h1>Render any Minecraft skin with a URL</h1>
-          <p class="lead">OverTheSkins turns a player name into an image. Put the URL in an <code>&lt;img&gt;</code> tag; no keys, no SDK. Previews load live from the API as you scroll and show <b>MegalodonUwU</b> by default; type any player below.</p>
+          <p class="lead">Skin API turns a player name into an image. Put the URL in an <code>&lt;img&gt;</code> tag; no keys, no SDK. Previews load live from the API as you scroll and show <b>MegalodonUwU</b> by default; type any player below.</p>
           <div class="player-row">
             <label for="doc-user">Preview player</label>
             <input id="doc-user" value="MegalodonUwU" maxlength="36" spellcheck="false" autocomplete="off">
@@ -145,6 +146,82 @@
           </ul>
         </section>
       </article>
+    </div>
+  </section>
+
+  <!-- ============ HOW IT WORKS (LIVE) ============ -->
+  <section id="panel-live" role="tabpanel" aria-labelledby="tab-live" tabindex="0" hidden>
+    <div class="live">
+      <div class="live-intro">
+        <h1>Watch a lookup happen</h1>
+        <p>Type a player and press Trace. The server runs one real lookup that skips its cache and shows what every source did and when. Nothing from a trace is stored.</p>
+        <form class="trace-form" id="trace-form" autocomplete="off">
+          <label for="t-user">Player</label>
+          <input id="t-user" value="MegalodonUwU" maxlength="36" spellcheck="false">
+          <label for="t-priority">Priority</label>
+          <input id="t-priority" placeholder="default" inputmode="numeric" pattern="[1-9]*" maxlength="9">
+          <button class="btn" id="t-go" type="submit">Trace lookup</button>
+        </form>
+      </div>
+
+      <div class="live-grid">
+        <div class="card">
+          <h2>Timeline</h2>
+          <p class="status" id="t-status" role="status">Press Trace to run a lookup.</p>
+          <div id="t-summary" class="summary" hidden></div>
+          <div id="t-chart" class="chart" aria-label="Provider timeline"></div>
+          <ul class="legend">
+            <li><i class="k found"></i>found, used</li>
+            <li><i class="k not_found"></i>not found</li>
+            <li><i class="k error"></i>error</li>
+            <li><i class="k cancelled"></i>cancelled, an earlier source answered</li>
+            <li><i class="k skipped"></i>skipped, cannot answer this request</li>
+            <li><i class="k breaker_open"></i>paused, failing recently</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h2>Result</h2>
+          <div class="checker small"><img id="t-img" alt="Skin found by the trace" hidden></div>
+          <p class="mute" id="t-img-note"></p>
+        </div>
+      </div>
+
+      <div class="card" id="r-card" hidden>
+        <h2>Render time per type</h2>
+        <p class="mute">Each image type is drawn once from the skin above at its default size, one after another, including PNG encoding. A cached image skips all of this. This does not include the render queue.</p>
+        <p id="r-total" class="summary"></p>
+        <div id="r-chart" class="chart" aria-label="Render time per type"></div>
+      </div>
+
+      <div class="card">
+        <h2>Where request time goes (live)</h2>
+        <p class="mute">Measured on every image this server has made since it started, refreshed every 5 seconds. Bars show the average, the note shows the 95th percentile (the slow 1 in 20) and how many requests. Open the playground or use the API and the numbers fill in. The same numbers are sent in each image's <code>Server-Timing</code> header.</p>
+        <p id="p-verdict" class="summary"></p>
+        <div id="p-chart" class="chart" aria-label="Time spent per phase"></div>
+      </div>
+
+      <div class="card">
+        <h2>Sources right now</h2>
+        <p class="mute">Refreshes every 5 seconds from <code>/providers</code>. Average time and success counts cover calls since the server started.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Source</th><th>Found</th><th>Not found</th><th>Failed</th><th>Avg</th><th>Last error</th></tr></thead>
+            <tbody id="health-rows"><tr><td colspan="7">Loading</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card prose">
+        <h2>What happens on a request</h2>
+        <ol class="steps">
+          <li><b>Cache.</b> The server checks memory, then disk. A fresh hit is answered at once. A stale hit is answered at once too, and refreshed in the background.</li>
+          <li><b>Ask sources in order.</b> The first source is asked. The next one starts after a short head start (the stagger), or immediately if the previous says the player does not exist.</li>
+          <li><b>First in order wins.</b> A faster source further down never beats an earlier source that has the player, so the answer is the same as asking one by one.</li>
+          <li><b>Protect sources.</b> A source that keeps failing is paused for a while and skipped. Sources that cannot answer a request (a UUID, or a non-Latin name) are skipped.</li>
+          <li><b>Render.</b> The skin is drawn at the requested type and size, cached, and sent with an ETag.</li>
+          <li><b>If everything is down.</b> An older saved copy is served instead of an error.</li>
+        </ol>
+      </div>
     </div>
   </section>
 

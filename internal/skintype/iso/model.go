@@ -1,6 +1,6 @@
 package iso
 
-import "github.com/overtheskins/overtheskins/internal/skintype"
+import "skinapi/internal/skintype"
 
 const (
 	poseHeadPitch = -0.13

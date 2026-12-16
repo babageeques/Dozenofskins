@@ -12,10 +12,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/overtheskins/overtheskins/internal/imgutil"
-	"github.com/overtheskins/overtheskins/internal/metrics"
-	"github.com/overtheskins/overtheskins/internal/provider"
-	"github.com/overtheskins/overtheskins/internal/service"
+	"skinapi/internal/imgutil"
+	"skinapi/internal/metrics"
+	"skinapi/internal/provider"
+	"skinapi/internal/service"
 )
 
 // capeRequest validates the player and priority shared by the cape endpoints and looks the cape up.
