@@ -1,15 +1,19 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"skinapi/internal/assets"
 	"skinapi/internal/config"
 	"skinapi/internal/metrics"
+	"skinapi/internal/provider"
 	_ "skinapi/internal/provider/all"
 	"skinapi/internal/service"
+	"skinapi/internal/skin"
 	_ "skinapi/internal/skintype/all"
 )
 
@@ -73,9 +77,24 @@ func TestTraceValidation(t *testing.T) {
 	}
 }
 
+// steveProv answers every name with the bundled skin, so timing tests never touch the network.
+type steveProv struct{}
+
+func (steveProv) Name() string { return "apitest-steve" }
+func (steveProv) ID() int      { return 82 }
+func (steveProv) Fetch(context.Context, string) (*skin.Skin, error) {
+	return skin.Decode(assets.Steve, false)
+}
+
 func TestTimingsAndServerTiming(t *testing.T) {
 	metrics.Reset()
-	h := handler(t, 0)
+	provider.Register(steveProv{})
+	cfg := config.Config{Providers: []string{"apitest-steve"}, RenderConcurrency: 1, RenderMaxQueue: 4}
+	svc, err := service.New(cfg.Providers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := New(cfg, svc)
 	rec := get(h, "/avatar/Notch")
 	if rec.Code != 200 || !strings.Contains(rec.Header().Get("Server-Timing"), "total;dur=") {
 		t.Fatalf("want a Server-Timing header with a total, got %d %q", rec.Code, rec.Header().Get("Server-Timing"))
