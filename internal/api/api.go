@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"skinapi/internal/cache"
 	"skinapi/internal/config"
 	"skinapi/internal/imgutil"
+	"skinapi/internal/metrics"
 	"skinapi/internal/provider"
 	"skinapi/internal/ratelimit"
 	"skinapi/internal/service"
@@ -74,6 +76,7 @@ func New(cfg config.Config, svc *service.Service) http.Handler {
 	})
 	m.HandleFunc("GET /providers", s.providersStatus)
 	m.HandleFunc("GET /trace/{player}", s.trace)
+	m.HandleFunc("GET /timings", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, map[string]any{"phases": metrics.Phases()}) })
 	m.HandleFunc("GET /metrics", s.metricsText)
 	m.HandleFunc("GET /{a}/{b}", s.dispatch)
 	m.HandleFunc("GET /{a}/{b}/{c}", s.dispatch)
@@ -93,7 +96,7 @@ func headers(next http.Handler) http.Handler {
 }
 
 // unlimited paths are the site itself and the health check; only rendering is rate limited.
-var unlimited = map[string]bool{"/": true, "/health": true, "/styles.css": true, "/script.js": true, "/favicon.svg": true, "/favicon.ico": true, "/skinview3d.bundle.js": true, "/providers": true, "/metrics": true}
+var unlimited = map[string]bool{"/": true, "/health": true, "/styles.css": true, "/script.js": true, "/favicon.svg": true, "/favicon.ico": true, "/skinview3d.bundle.js": true, "/providers": true, "/metrics": true, "/timings": true}
 
 func limit(cfg config.Config, next http.Handler) http.Handler {
 	l := ratelimit.New(cfg.RateLimitPerMinute)
@@ -226,6 +229,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request, p skintype.Pa
 func badRequest(w http.ResponseWriter, msg string) { http.Error(w, msg, http.StatusBadRequest) }
 
 func (s *Server) serveImage(w http.ResponseWriter, r *http.Request, rd skintype.Renderer, player, sizeSeg, priority string) {
+	began := time.Now()
 	q := r.URL.Query()
 
 	size := parseSize(q, sizeSeg, rd.DefaultSize())
@@ -247,18 +251,30 @@ func (s *Server) serveImage(w http.ResponseWriter, r *http.Request, rd skintype.
 
 	key := strings.ToLower(r.URL.Path + "?" + r.URL.RawQuery)
 	if img, ok := s.renders.Get(key); ok && s.renderCurrent(img, player, priority) {
+		d := time.Since(began)
+		metrics.ObservePhase("image:cache_hit", d)
+		w.Header().Set("Server-Timing", timing(map[string]time.Duration{"cache": d}))
 		writeImage(w, r, img, false)
 		return
 	}
 
+	lookupStart := time.Now()
 	sk, degraded, ok := s.resolve(w, r, player, priority)
 	if !ok {
 		return
 	}
+	lookup := time.Since(lookupStart)
 
+	var drawn time.Duration
+	queueStart := time.Now()
 	data, err := s.sched.run(r.Context(), key, func() ([]byte, error) {
+		t := time.Now()
+		defer func() { drawn = time.Since(t) }()
 		return renderPNG(rd, render, sk, q.Get("model"), size, scale, dx, dy)
 	})
+	// The queue is the time spent waiting for a render slot; a request that shared another's
+	// render (drawn == 0) waited for that render instead.
+	queued := time.Since(queueStart) - drawn
 	switch {
 	case errors.Is(err, errBusy):
 		w.Header().Set("Retry-After", "1")
@@ -271,6 +287,14 @@ func (s *Server) serveImage(w http.ResponseWriter, r *http.Request, rd skintype.
 		return
 	}
 
+	metrics.ObservePhase("image:lookup", lookup)
+	metrics.ObservePhase("image:queue", queued)
+	if drawn > 0 {
+		metrics.ObservePhase("image:render:"+rd.Name(), drawn)
+	}
+	metrics.ObservePhase("image:total", time.Since(began))
+	w.Header().Set("Server-Timing", timing(map[string]time.Duration{"lookup": lookup, "queue": queued, "render": drawn, "total": time.Since(began)}))
+
 	sum := sha256.Sum256(data)
 	img := rendered{data, `"` + hex.EncodeToString(sum[:8]) + `"`, sk}
 	// A fallback image drawn because the sources were down must not be remembered as the player's avatar.
@@ -278,6 +302,20 @@ func (s *Server) serveImage(w http.ResponseWriter, r *http.Request, rd skintype.
 		s.renders.Set(key, img, 5*time.Minute)
 	}
 	writeImage(w, r, img, degraded)
+}
+
+// timing formats phases for the Server-Timing header, which browsers show in their network panel.
+func timing(m map[string]time.Duration) string {
+	names := make([]string, 0, len(m))
+	for n := range m {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	parts := make([]string, 0, len(names))
+	for _, n := range names {
+		parts = append(parts, fmt.Sprintf("%s;dur=%.1f", n, float64(m[n].Microseconds())/1000))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // renderCurrent reports whether a cached image still matches the skin the service holds,

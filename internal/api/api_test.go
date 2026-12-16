@@ -3,9 +3,11 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"skinapi/internal/config"
+	"skinapi/internal/metrics"
 	_ "skinapi/internal/provider/all"
 	"skinapi/internal/service"
 	_ "skinapi/internal/skintype/all"
@@ -67,6 +69,24 @@ func TestTraceValidation(t *testing.T) {
 	} {
 		if got := get(h, path).Code; got != want {
 			t.Errorf("%s: got %d want %d", path, got, want)
+		}
+	}
+}
+
+func TestTimingsAndServerTiming(t *testing.T) {
+	metrics.Reset()
+	h := handler(t, 0)
+	rec := get(h, "/avatar/Notch")
+	if rec.Code != 200 || !strings.Contains(rec.Header().Get("Server-Timing"), "total;dur=") {
+		t.Fatalf("want a Server-Timing header with a total, got %d %q", rec.Code, rec.Header().Get("Server-Timing"))
+	}
+	if !strings.Contains(get(h, "/avatar/Notch").Header().Get("Server-Timing"), "cache;dur=") {
+		t.Error("the second request should be a cache hit")
+	}
+	body := get(h, "/timings").Body.String()
+	for _, want := range []string{"image:total", "image:lookup", "image:render:avatar", "image:cache_hit"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/timings is missing %s: %s", want, body)
 		}
 	}
 }

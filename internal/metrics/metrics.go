@@ -133,6 +133,11 @@ func Write(w io.Writer) {
 	for _, p := range ps {
 		fmt.Fprintf(w, "skinapi_provider_latency_milliseconds_avg{provider=%q} %g\n", p.Name, p.AvgMillis)
 	}
+	fmt.Fprintln(w, "# TYPE skinapi_phase_milliseconds gauge")
+	for _, p := range Phases() {
+		fmt.Fprintf(w, "skinapi_phase_milliseconds{phase=%q,stat=\"avg\"} %g\n", p.Name, p.AvgMs)
+		fmt.Fprintf(w, "skinapi_phase_milliseconds{phase=%q,stat=\"p95\"} %g\n", p.Name, p.P95Ms)
+	}
 	mu.Lock()
 	names := make([]string, 0, len(counts))
 	for n := range counts {
@@ -150,5 +155,6 @@ func Reset() {
 	mu.Lock()
 	provs = map[string]*provStats{}
 	counts = map[string]uint64{}
+	phases = map[string]*phaseStats{}
 	mu.Unlock()
 }

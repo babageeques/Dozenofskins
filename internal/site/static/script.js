@@ -167,10 +167,44 @@
       body.replaceChildren(h("tr", {}, h("td", { colspan: "7", text: "Status is not available from this base URL." })));
     }
   }
+  const PHASE_TEXT = {
+    "image:cache_hit": "answered from the image cache",
+    "image:lookup": "finding the skin (caches, then sources)",
+    "image:queue": "waiting for a free render slot",
+    "image:total": "whole request that had to draw an image",
+  };
+  async function loadPhases() {
+    const chart = $("#p-chart"), verdict = $("#p-verdict");
+    try {
+      const { phases } = await (await fetch(apiBase() + "/timings")).json();
+      if (!phases.length) {
+        verdict.textContent = "No images have been made yet. Request one and this fills in.";
+        chart.replaceChildren();
+        return;
+      }
+      const parts = phases.filter(p => p.name !== "image:total" && p.name !== "image:cache_hit");
+      const slow = parts[0];
+      verdict.textContent = slow ? `Slowest step on average: ${PHASE_TEXT[slow.name] || slow.name.replace("image:render:", "drawing a ")} at ${slow.avgMs.toFixed(1)} ms.` : "";
+      const top = Math.max(...phases.map(p => p.avgMs), 0.1);
+      chart.replaceChildren(...phases.map(p => {
+        const bar = h("div", { class: "bar " + (p.name === "image:total" ? "not_found" : p.name === "image:cache_hit" ? "skipped" : "found") });
+        bar.style.left = "0%";
+        bar.style.width = (p.avgMs / top * 100).toFixed(2) + "%";
+        const label = PHASE_TEXT[p.name] || p.name.replace("image:render:", "drawing ");
+        return h("div", { class: "lane" },
+          h("span", { class: "lane-name", text: p.name.replace("image:", "") }),
+          h("div", { class: "track", title: label }, bar),
+          h("span", { class: "lane-note", text: `${p.avgMs.toFixed(1)} ms avg, p95 ${p.p95Ms.toFixed(1)}, ${p.count}x` }));
+      }));
+    } catch {
+      verdict.textContent = "Timings are not available from this base URL.";
+    }
+  }
   function startLive() {
     loadHealth();
+    loadPhases();
     clearInterval(healthTimer);
-    healthTimer = setInterval(() => { if (!document.hidden) loadHealth(); }, 5000);
+    healthTimer = setInterval(() => { if (!document.hidden) { loadHealth(); loadPhases(); } }, 5000);
   }
   function stopLive() { clearInterval(healthTimer); healthTimer = null; }
 

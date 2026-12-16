@@ -194,6 +194,13 @@
       </div>
 
       <div class="card">
+        <h2>Where request time goes (live)</h2>
+        <p class="mute">Measured on every image this server has made since it started, refreshed every 5 seconds. Bars show the average, the note shows the 95th percentile (the slow 1 in 20) and how many requests. Open the playground or use the API and the numbers fill in. The same numbers are sent in each image's <code>Server-Timing</code> header.</p>
+        <p id="p-verdict" class="summary"></p>
+        <div id="p-chart" class="chart" aria-label="Time spent per phase"></div>
+      </div>
+
+      <div class="card">
         <h2>Sources right now</h2>
         <p class="mute">Refreshes every 5 seconds from <code>/providers</code>. Average time and success counts cover calls since the server started.</p>
         <div class="table-wrap">
