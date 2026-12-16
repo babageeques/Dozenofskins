@@ -199,6 +199,24 @@
       h("p", { class: "mute", text: cache }));
   }
 
+  function drawRenders(list) {
+    const card = $("#r-card");
+    card.hidden = !list.length;
+    if (!list.length) return;
+    const max = Math.max(...list.map(r => r.ms), 1);
+    const sum = list.reduce((a, r) => a + r.ms, 0);
+    $("#r-total").textContent = `Drawing and encoding all ${list.length} types once takes ${Math.round(sum)} ms. The slowest is ${[...list].sort((a, b) => b.ms - a.ms)[0].type}.`;
+    $("#r-chart").replaceChildren(...list.map(r => {
+      const bar = h("div", { class: "bar " + (r.error ? "error" : "found") });
+      bar.style.left = "0%";
+      bar.style.width = (r.ms / max * 100).toFixed(2) + "%";
+      return h("div", { class: "lane" },
+        h("span", { class: "lane-name", text: r.type }),
+        h("div", { class: "track" }, bar),
+        h("span", { class: "lane-note", text: r.error ? "failed: " + r.error : `${r.ms < 10 ? r.ms.toFixed(1) : Math.round(r.ms)} ms, ${r.size}px, ${(r.bytes / 1024).toFixed(1)} KB` }));
+    }));
+  }
+
   $("#trace-form").addEventListener("submit", async e => {
     e.preventDefault();
     const user = $("#t-user").value.trim();
@@ -214,9 +232,10 @@
       const t = await res.json();
       status.textContent = "Done";
       drawTrace(t);
+      drawRenders(t.renders || []);
       const img = $("#t-img");
       if (t.status === "found") {
-        img.src = buildUrl("bust", user, { size: 160 });
+        img.src = buildUrl("bust", user, { size: 160, priority: q });
         img.hidden = false;
         $("#t-img-note").textContent = `Bust render of ${user}.`;
       } else {

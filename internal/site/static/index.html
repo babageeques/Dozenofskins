@@ -186,6 +186,13 @@
         </div>
       </div>
 
+      <div class="card" id="r-card" hidden>
+        <h2>Render time per type</h2>
+        <p class="mute">Each image type is drawn once from the skin above at its default size, one after another, including PNG encoding. A cached image skips all of this. This does not include the render queue.</p>
+        <p id="r-total" class="summary"></p>
+        <div id="r-chart" class="chart" aria-label="Render time per type"></div>
+      </div>
+
       <div class="card">
         <h2>Sources right now</h2>
         <p class="mute">Refreshes every 5 seconds from <code>/providers</code>. Average time and success counts cover calls since the server started.</p>

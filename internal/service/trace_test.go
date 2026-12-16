@@ -13,8 +13,8 @@ func TestTraceReportsEachProvider(t *testing.T) {
 	hit := &fakeProv{name: "tr-hit", id: 42}
 	late := &fakeProv{name: "tr-late", id: 43}
 	s := newSvc(t, 0, miss, hit, late)
-	r := s.Trace(context.Background(), "carol", "")
-	if r.Status != "found" || r.Source != "tr-hit" || r.CacheState != "miss" {
+	r, sk := s.Trace(context.Background(), "carol", "")
+	if sk == nil || r.Status != "found" || r.Source != "tr-hit" || r.CacheState != "miss" {
 		t.Fatalf("unexpected trace: %+v", r)
 	}
 	got := map[string]TraceEvent{}
@@ -35,14 +35,14 @@ func TestTraceReportsEachProvider(t *testing.T) {
 func TestTraceBypassesAndDoesNotFillCache(t *testing.T) {
 	p := &fakeProv{name: "tr-nocache", id: 44}
 	s := newSvc(t, 0, p)
-	s.Trace(context.Background(), "dave", "")
+	_, _ = s.Trace(context.Background(), "dave", "")
 	if _, _, ok := s.cache.GetStale("dave:" + orderKey(s.order)); ok {
 		t.Fatal("a trace must not store its result")
 	}
 	s.Lookup(context.Background(), "dave", "")
 	time.Sleep(10 * time.Millisecond)
 	before := p.calls.Load()
-	r := s.Trace(context.Background(), "dave", "")
+	r, _ := s.Trace(context.Background(), "dave", "")
 	if r.CacheState != "fresh" || p.calls.Load() != before+1 {
 		t.Fatalf("trace must report the cache state and still ask the provider: %+v calls %d->%d", r, before, p.calls.Load())
 	}

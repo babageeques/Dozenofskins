@@ -76,7 +76,8 @@ func note(ctx context.Context, p string, start time.Time, err error) {
 
 // Trace runs one real lookup that bypasses the cache and reports what each provider did and when.
 // The result is not stored, so tracing never changes what normal requests see.
-func (s *Service) Trace(ctx context.Context, player, priority string) TraceResult {
+// The skin is returned (nil when nothing was found) so callers can time renders of it.
+func (s *Service) Trace(ctx context.Context, player, priority string) (TraceResult, *skin.Skin) {
 	order := s.orderOrDefault(priority)
 	if id, isUUID := provider.ParseUUID(player); isUUID {
 		player = id
@@ -89,6 +90,7 @@ func (s *Service) Trace(ctx context.Context, player, priority string) TraceResul
 			state = "fresh"
 		}
 	}
+	var sk *skin.Skin
 	t := &tracer{t0: time.Now()}
 	res, _ := s.query(context.WithValue(ctx, traceKey{}, t), player, order)
 	out := TraceResult{Player: player, StaggerMs: s.stagger.Milliseconds(), CacheState: state,
@@ -98,6 +100,7 @@ func (s *Service) Trace(ctx context.Context, player, priority string) TraceResul
 		out.Status = "found"
 		if res.Skin != nil {
 			out.Source = res.Skin.Source
+			sk = res.Skin
 		}
 	case NotFound:
 		out.Status = "not_found"
@@ -120,5 +123,5 @@ func (s *Service) Trace(ctx context.Context, player, priority string) TraceResul
 			out.Events = append(out.Events, TraceEvent{Provider: p.Name(), StartMs: out.TotalMs, EndMs: out.TotalMs, Outcome: "not_asked"})
 		}
 	}
-	return out
+	return out, sk
 }
