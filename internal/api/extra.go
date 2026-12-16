@@ -25,6 +25,7 @@ func (s *Server) capeRequest(w http.ResponseWriter, r *http.Request, player stri
 		badRequest(w, "Invalid username.")
 		return nil, false
 	}
+	s.applyPlayerParams(r, player)
 	priority := r.URL.Query().Get("priority")
 	if _, valid := s.svc.Order(priority); !valid {
 		badRequest(w, priorityHelp)

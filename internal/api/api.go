@@ -180,6 +180,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, t any, player, si
 		http.Error(w, "Invalid username.", http.StatusBadRequest)
 		return
 	}
+	s.applyPlayerParams(r, player)
 	priority := r.URL.Query().Get("priority")
 	if _, ok := s.svc.Order(priority); !ok {
 		http.Error(w, priorityHelp, http.StatusBadRequest)
@@ -421,4 +422,30 @@ func renderPNG(rd skintype.Renderer, render skintype.RenderFunc, sk *skin.Skin, 
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// applyPlayerParams handles per-player exceptions written in the URL itself: "@name.param=value".
+// One URL template can carry the default settings plus exceptions, e.g.
+//
+//	/bust/{player}?scale=1&@Notch.scale=2&@jeb_.priority=32
+//
+// For the matching player (case-insensitive) the exception replaces the plain parameter; for everyone
+// else it is dropped. It runs before the cache key is built, so the key holds the effective settings.
+func (s *Server) applyPlayerParams(r *http.Request, player string) {
+	q := r.URL.Query()
+	changed := false
+	for k, v := range q {
+		if !strings.HasPrefix(k, "@") {
+			continue
+		}
+		changed = true
+		delete(q, k)
+		name, param, ok := strings.Cut(k[1:], ".")
+		if ok && param != "" && strings.EqualFold(name, player) {
+			q[param] = v
+		}
+	}
+	if changed {
+		r.URL.RawQuery = q.Encode()
+	}
 }
