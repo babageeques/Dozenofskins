@@ -45,7 +45,8 @@ const (
 	// DefaultStagger is how long a provider gets before the next one is also asked.
 	DefaultStagger = 300 * time.Millisecond
 	// staleFor is how long past its TTL a healthy result may still be served while it is refreshed in the background.
-	staleFor = time.Hour
+	staleFor         = time.Hour
+	resultCacheBytes = 256 << 20
 )
 
 type call struct {
@@ -83,6 +84,26 @@ const (
 	hotIdlePasses = 40               // forget a key after this many passes without a hit
 )
 
+func resultCost(r Result) int64 {
+	// Base cost accounts for key/map/list/struct overhead so negative results
+	// are also bounded by the byte budget (not just decoded texture bytes).
+	n := int64(1024)
+	if r.Skin != nil {
+		n += int64(len(r.Skin.PNG))
+		if r.Skin.Image != nil {
+			n += int64(len(r.Skin.Image.Pix))
+		}
+	}
+	n += int64(len(r.Cape))
+	return n
+}
+
+func newResultCache(maxBytes int64) *cache.Cache[Result] {
+	rc := cache.New[Result](maxBytes, resultCost)
+	rc.SetGrace(staleFor)
+	return rc
+}
+
 // New builds a service whose default provider order is names.
 func New(names []string) (*Service, error) {
 	var order []provider.Provider
@@ -100,9 +121,7 @@ func New(names []string) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("bundled default skin: %w", err)
 	}
-	rc := cache.New[Result](20000, nil)
-	rc.SetGrace(staleFor)
-	return &Service{order: order, cache: rc, inflight: map[string]*call{}, steve: steve, stagger: DefaultStagger, missTTL: defaultMissTTL}, nil
+	return &Service{order: order, cache: newResultCache(resultCacheBytes), inflight: map[string]*call{}, steve: steve, stagger: DefaultStagger, missTTL: defaultMissTTL}, nil
 }
 
 // Default is the bundled Steve skin.

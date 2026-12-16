@@ -18,12 +18,11 @@
     { id: "isobody", name: "Isometric body", size: 256, desc: "Body in isometric projection." },
     { id: "mini", name: "Mini", size: 128, desc: "Chibi figure with toggleable layers." },
     { id: "drops", name: "Drops", size: 128, desc: "Figure with a drop shadow." },
-    { id: "minisideways", name: "Mini (sideways)", size: 128, desc: "Drops figure with a body at mini pixel size." },
   ];
   const IMG = TYPES.map(t => t.id);
   const ISO = ["3dpfp", "isohead", "isobust", "isobody"];
-  const BODYLIKE = ["bust", "body", "pfp", "mini", "drops", "minisideways"];
-  const AAABLE = [...ISO, "mini", "drops", "minisideways"];
+  const BODYLIKE = ["bust", "body", "pfp", "mini", "drops"];
+  const AAABLE = [...ISO, "mini", "drops"];
   const LAYERED = [...AAABLE, "bust", "body", "pfp"];
   const LAYERS = ["hat", "jacket", "sleeves", "pants", "lsleeve", "rsleeve", "lpants", "rpants"];
 

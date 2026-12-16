@@ -16,13 +16,16 @@ var (
 	ErrNotFound = errors.New("skin not found")
 	// ErrUnavailable means a provider is rate limited or down (as opposed to "no such player").
 	ErrUnavailable = errors.New("skin source unavailable")
+	// ErrTooLarge means a texture exceeded the configured byte cap.
+	ErrTooLarge = errors.New("texture too large")
 )
 
 const (
-	MaxBytes     = 1024 * 1024
-	MaxDimension = 1024 // HD skins: 64x64 times up to 16 (TLauncher serves 1024x512)
-	MinWidth     = 64
-	MinHeight    = 32
+	MaxBytes        = 1024 * 1024
+	MaxTextureBytes = 4 * 1024 * 1024 // HD skins: 1024x512 noise PNGs can exceed 1 MiB
+	MaxDimension    = 1024            // HD skins: 64x64 times up to 16 (TLauncher serves 1024x512)
+	MinWidth        = 64
+	MinHeight       = 32
 )
 
 // Skin is a decoded skin texture plus the original PNG bytes.
@@ -41,14 +44,18 @@ type Skin struct {
 
 // Decode validates PNG bytes as a plausible skin and decodes them.
 func Decode(b []byte, slim bool) (*Skin, error) {
-	if len(b) > MaxBytes {
-		return nil, errors.New("texture too large")
+	if len(b) > MaxTextureBytes {
+		return nil, ErrTooLarge
 	}
 	cfg, err := png.DecodeConfig(bytes.NewReader(b))
 	if err != nil {
 		return nil, err
 	}
 	if cfg.Width < MinWidth || cfg.Height < MinHeight || cfg.Width > MaxDimension || cfg.Height > MaxDimension {
+		return nil, errors.New("texture has unexpected dimensions")
+	}
+	w, h := cfg.Width, cfg.Height
+	if w%64 != 0 || (h != w && h*2 != w) {
 		return nil, errors.New("texture has unexpected dimensions")
 	}
 	src, err := png.Decode(bytes.NewReader(b))
@@ -60,11 +67,7 @@ func Decode(b []byte, slim bool) (*Skin, error) {
 		nrgba = image.NewNRGBA(image.Rect(0, 0, src.Bounds().Dx(), src.Bounds().Dy()))
 		draw.Draw(nrgba, nrgba.Bounds(), src, src.Bounds().Min, draw.Src)
 	}
-	sk := &Skin{PNG: b, Image: nrgba, Slim: slim, K: 1}
-	w, h := cfg.Width, cfg.Height
-	if w%64 == 0 && (h == w || h*2 == w) {
-		sk.K = w / 64
-	}
+	sk := &Skin{PNG: b, Image: nrgba, Slim: slim, K: w / 64}
 	return sk, nil
 }
 

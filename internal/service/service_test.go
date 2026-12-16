@@ -1,8 +1,12 @@
 package service
 
 import (
+	"fmt"
+	"image"
 	"testing"
+	"time"
 
+	"github.com/overtheskins/overtheskins/internal/skin"
 	_ "github.com/overtheskins/overtheskins/internal/provider/all"
 )
 
@@ -19,5 +23,40 @@ func TestOrder(t *testing.T) {
 		if _, ok := s.Order(bad); ok {
 			t.Errorf("%q should be invalid", bad)
 		}
+	}
+}
+
+func TestResultCost(t *testing.T) {
+	if c := resultCost(Result{Status: NotFound}); c < 1024 {
+		t.Fatalf("not-found cost=%d", c)
+	}
+	small := &skin.Skin{PNG: make([]byte, 512), Image: image.NewNRGBA(image.Rect(0, 0, 64, 64))}
+	if c := resultCost(Result{Status: Found, Skin: small}); c < 16*1024 {
+		t.Fatalf("64x64 cost too small: %d", c)
+	}
+	hd := &skin.Skin{PNG: make([]byte, 128*1024), Image: image.NewNRGBA(image.Rect(0, 0, 1024, 512))}
+	c := resultCost(Result{Status: Found, Skin: hd})
+	if c < 2*1024*1024 || c > 8*1024*1024 {
+		t.Fatalf("hd cost=%d", c)
+	}
+}
+
+func TestResultCacheByteBudget(t *testing.T) {
+	rc := newResultCache(32 << 20)
+	for i := 0; i < 20; i++ {
+		sk := &skin.Skin{PNG: make([]byte, 128*1024), Image: image.NewNRGBA(image.Rect(0, 0, 1024, 512)), K: 16}
+		rc.Set(fmt.Sprintf("k%d", i), Result{Status: Found, Skin: sk}, time.Minute)
+	}
+	present := 0
+	for i := 0; i < 20; i++ {
+		if _, ok := rc.Get(fmt.Sprintf("k%d", i)); ok {
+			present++
+		}
+	}
+	if present == 20 {
+		t.Fatalf("expected byte budget to evict some entries")
+	}
+	if _, ok := rc.Get("k19"); !ok {
+		t.Fatalf("newest HD entry should remain")
 	}
 }

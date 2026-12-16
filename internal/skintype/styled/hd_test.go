@@ -40,7 +40,7 @@ func TestHDMatchesVanilla(t *testing.T) {
 	if h.K != 4 {
 		t.Fatalf("K = %d, want 4", h.K)
 	}
-	for _, name := range []string{"mini", "drops", "minisideways"} {
+	for _, name := range []string{"mini", "drops"} {
 		r, _ := skintype.Get(name)
 		for _, q := range []string{"", "view=back", "mirror=left"} {
 			v, _ := url.ParseQuery(q)
@@ -80,7 +80,7 @@ func TestHDDetailSurvives(t *testing.T) {
 			h.Image.SetNRGBA(x, y, color.NRGBA{255, 0, 0, 255})
 		}
 	}
-	for _, name := range []string{"mini", "drops", "minisideways"} {
+	for _, name := range []string{"mini", "drops"} {
 		r, _ := skintype.Get(name)
 		f, _ := r.(skintype.Renderer).Prepare(skintype.Params{Q: url.Values{}})
 		img := f(h, false, 512)

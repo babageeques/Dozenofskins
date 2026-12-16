@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -30,6 +31,11 @@ func New(name string, timeout time.Duration, userAgent string) *Client {
 		userAgent = UserAgent
 	}
 	return &Client{name: name, http: &http.Client{Timeout: timeout, Transport: transport}, ua: userAgent}
+}
+
+// NewWithHTTP wraps an existing http.Client (used in tests).
+func NewWithHTTP(name string, c *http.Client) *Client {
+	return &Client{name: name, http: c, ua: UserAgent}
 }
 
 // transport is shared by all providers. The default keeps only 2 idle connections per host,
@@ -114,10 +120,24 @@ func (c *Client) Get(ctx context.Context, url string) (*http.Response, error) {
 				return nil, ctx.Err()
 			}
 			continue
-		case resp.StatusCode == http.StatusNoContent || resp.StatusCode >= 300:
+		case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone || resp.StatusCode == http.StatusNoContent:
 			resp.Body.Close()
 			c.record(true)
 			return nil, skin.ErrNotFound
+		case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden ||
+			resp.StatusCode == http.StatusProxyAuthRequired || resp.StatusCode == http.StatusRequestTimeout ||
+			resp.StatusCode == http.StatusTooEarly:
+			resp.Body.Close()
+			c.record(false)
+			return nil, unavailable(c.name, fmt.Sprintf("answered %d", resp.StatusCode))
+		case resp.StatusCode >= 400 && resp.StatusCode < 500:
+			resp.Body.Close()
+			c.record(true)
+			return nil, skin.ErrNotFound
+		case resp.StatusCode >= 300:
+			resp.Body.Close()
+			c.record(false)
+			return nil, unavailable(c.name, fmt.Sprintf("answered %d", resp.StatusCode))
 		}
 		c.record(true)
 		return resp, nil
@@ -138,15 +158,23 @@ func (c *Client) GetBytes(ctx context.Context, url string, limit int64) ([]byte,
 
 // Texture downloads and validates a skin PNG. A bad texture means "no skin" from this source.
 func (c *Client) Texture(ctx context.Context, url string, slim bool) (*skin.Skin, error) {
-	b, err := c.GetBytes(ctx, url, skin.MaxBytes)
+	b, err := c.GetBytes(ctx, url, skin.MaxTextureBytes)
 	if err != nil {
 		if errors.Is(err, skin.ErrUnavailable) || errors.Is(err, skin.ErrNotFound) {
+			return nil, err
+		}
+		if errors.Is(err, skin.ErrTooLarge) {
+			slog.Warn("texture too large", "source", c.name, "url", url, "err", err)
 			return nil, err
 		}
 		return nil, skin.ErrNotFound
 	}
 	s, err := skin.Decode(b, slim)
 	if err != nil {
+		if errors.Is(err, skin.ErrTooLarge) {
+			slog.Warn("texture too large", "source", c.name, "url", url, "err", err)
+			return nil, err
+		}
 		return nil, skin.ErrNotFound
 	}
 	return s, nil
@@ -172,9 +200,20 @@ func (c *Client) Do(req *http.Request, limit int64) ([]byte, error) {
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
 		c.record(false)
 		return nil, unavailable(c.name, fmt.Sprintf("answered %d", resp.StatusCode))
-	case resp.StatusCode >= 300 || resp.StatusCode == http.StatusNoContent:
+	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone || resp.StatusCode == http.StatusNoContent:
 		c.record(true)
 		return nil, skin.ErrNotFound
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden ||
+		resp.StatusCode == http.StatusProxyAuthRequired || resp.StatusCode == http.StatusRequestTimeout ||
+		resp.StatusCode == http.StatusTooEarly:
+		c.record(false)
+		return nil, unavailable(c.name, fmt.Sprintf("answered %d", resp.StatusCode))
+	case resp.StatusCode >= 400 && resp.StatusCode < 500:
+		c.record(true)
+		return nil, skin.ErrNotFound
+	case resp.StatusCode >= 300:
+		c.record(false)
+		return nil, unavailable(c.name, fmt.Sprintf("answered %d", resp.StatusCode))
 	}
 	c.record(true)
 	return c.readCapped(resp.Body, limit)
@@ -187,7 +226,7 @@ func (c *Client) readCapped(body io.Reader, limit int64) ([]byte, error) {
 		return nil, unavailable(c.name, err.Error())
 	}
 	if int64(len(b)) > limit {
-		return nil, errors.New("response too large")
+		return nil, skin.ErrTooLarge
 	}
 	return b, nil
 }
