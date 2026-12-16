@@ -49,6 +49,7 @@
         <a href="#d-types">Skin types</a>
         <a href="#d-routes">Routes</a>
         <a href="#d-params">Parameters</a>
+        <a href="#d-exceptions">Exceptions</a>
         <a href="#d-examples">Examples</a>
         <a href="#d-lookup">Player lookup</a>
         <a href="#d-3d">3D viewer &amp; capes</a>
@@ -88,6 +89,13 @@
             </table>
           </div>
           <p>Default sizes: avatar 64, bust and body 100, pfp, mini and drops 128, 3dpfp and iso types 256.</p>
+        </section>
+
+        <section id="d-exceptions">
+          <h2>Per-player exceptions</h2>
+          <p>Give some players different settings than everyone else, in the URL itself. Write <code>@name.param=value</code> after the <code>?</code>. For the player called <code>name</code> (any case) it replaces the plain <code>param</code>; for every other player it is ignored, so one URL template serves everyone:</p>
+          <pre class="code" data-copy><code><span data-base></span>/bust/{player}?scale=1&amp;@Notch.scale=2&amp;@jeb_.priority=32</code></pre>
+          <p>It works with any parameter, including <code>priority</code>, and on images, the 3D viewer, capes and <code>/trace</code>. It must come after the <code>?</code>: an <code>@</code> in the path is part of the name and gives "Invalid username". Try it in the playground with <b>Exception for player</b>.</p>
         </section>
 
         <section id="d-examples">
@@ -243,6 +251,12 @@
           <label for="f-priority">Source priority</label>
           <input id="f-priority" name="priority" placeholder="e.g. 213" inputmode="numeric" pattern="[1-9]*" maxlength="9">
           <small>1 Mojang · 2 Ely.by · 3 TLauncher · 4 SKMedix · 5 Drasl · 6 Blessing Skin · 7 LittleSkin · 8 and 9 extra servers</small>
+        </div>
+        <div class="field">
+          <label for="f-ex-name">Exception for player</label>
+          <input id="f-ex-name" name="exName" placeholder="player name, e.g. Notch" maxlength="36" spellcheck="false">
+          <input id="f-ex-query" name="exQuery" placeholder="settings, e.g. scale=2&amp;view=back" spellcheck="false" aria-label="Exception settings">
+          <small>Adds <code>@name.param=value</code> to the URL. It replaces the settings above only when the Player field matches that name; set both to the same name to see it apply.</small>
         </div>
         <label class="check"><input type="checkbox" name="default404"> Return 404 for unknown players</label>
         <button type="button" class="btn ghost" id="reset">Reset</button>

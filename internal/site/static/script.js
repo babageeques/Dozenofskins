@@ -40,6 +40,7 @@
     { name: "outline", kind: "sel", opts: ["on", "off"], def: "on", types: ["drops"], vals: "on, off", doc: "Darkened outline around the head, arms and legs." },
     { name: "aa", kind: "sel", opts: ["off", "1", "2", "3", "4"], types: AAABLE, vals: "off, 1 to 4", doc: "Anti-aliasing level." },
     { name: "priority", kind: "global", types: ["all"], vals: "digits, e.g. 213", doc: "Source order: 1 Mojang, 2 Ely.by, 3 TLauncher, 4 SKMedix, 5 Drasl, 6 Blessing Skin, 7 LittleSkin, 8 and 9 extra Blessing Skin servers when configured. Unlisted sources follow as fallbacks." },
+    { name: "@name.param", kind: "global", types: ["all"], vals: "e.g. @Notch.scale=2", doc: "Per-player exception inside the URL. For the player called name (any case) it replaces the plain param; for everyone else it is ignored. One URL template can then serve all players: /bust/{player}?scale=1&@Notch.scale=2&@jeb_.priority=32." },
     { name: "default", kind: "global", types: ["all"], vals: "404", doc: "Return 404 for unknown players instead of the Steve skin." },
   ];
   const V3D = [
@@ -98,7 +99,7 @@
     const u = new URLSearchParams();
     for (const [k, v] of Object.entries(query)) if (v !== "" && v != null) u.set(k, v);
     const s = u.toString();
-    return `${base}/${type}/${encodeURIComponent(user)}${s ? "?" + s : ""}`;
+    return `${base}/${type}/${encodeURIComponent(user)}${s ? "?" + s.replace(/%40/g, "@") : ""}`;
   }
 
   /* ---------- tabs ---------- */
@@ -410,8 +411,8 @@
   }
 
   /* ---------- playground ---------- */
-  const state = { type: "bust", user: PLAYER, priority: "", default404: false, p: {} };
-  const typeSel = $("#f-type"), userIn = $("#f-user"), prioIn = $("#f-priority"), dyn = $("#dyn");
+  const state = { type: "bust", user: PLAYER, priority: "", default404: false, p: {}, exName: "", exQuery: "" };
+  const typeSel = $("#f-type"), userIn = $("#f-user"), prioIn = $("#f-priority"), exNameIn = $("#f-ex-name"), exQueryIn = $("#f-ex-query"), dyn = $("#dyn");
   const form = $("#form");
   const out = $("#out"), out3d = $("#out3d"), status = $("#status");
   let ctl = null, objUrl = null, seq = 0;
@@ -432,6 +433,10 @@
     }
     if (state.priority) q.priority = state.priority;
     if (state.default404) q.default = "404";
+    // Per-player exception: "@name.param=value" for each pair typed in the exception box.
+    if (NAME_RE.test(state.exName) && !state.exName.includes(".")) {
+      for (const [k, v] of new URLSearchParams(state.exQuery)) if (k && !k.startsWith("@")) q["@" + state.exName + "." + k] = v;
+    }
     return q;
   }
 
@@ -488,6 +493,7 @@
   function syncAll() {
     typeSel.value = state.type; userIn.value = state.user; prioIn.value = state.priority;
     form.elements.default404.checked = state.default404;
+    exNameIn.value = state.exName; exQueryIn.value = state.exQuery;
     renderControls(); update();
   }
 
@@ -568,6 +574,13 @@
     }
     state.priority = (sp.get("priority") || "").replace(/[^1-9]/g, "").slice(0, 9);
     state.default404 = sp.get("default") === "404";
+    state.exName = ""; state.exQuery = "";
+    const ex = new URLSearchParams();
+    for (const [k, v] of sp) {
+      const m = k.match(/^@([^.]+)\.(.+)$/);
+      if (m && (!state.exName || state.exName === m[1])) { state.exName = m[1]; ex.append(m[2], v); }
+    }
+    state.exQuery = ex.toString();
     return true;
   }
 
@@ -579,9 +592,11 @@
     typeSel.addEventListener("change", () => { state.type = typeSel.value; state.p = {}; renderControls(); update(); });
     userIn.addEventListener("input", () => { state.user = userIn.value.trim(); update(); });
     prioIn.addEventListener("input", () => { prioIn.value = prioIn.value.replace(/[^1-9]/g, ""); state.priority = prioIn.value; update(); });
+    exNameIn.addEventListener("input", () => { state.exName = exNameIn.value.trim().replace(/^@/, ""); update(); });
+    exQueryIn.addEventListener("input", () => { state.exQuery = exQueryIn.value.trim().replace(/^\?/, ""); update(); });
     form.elements.default404.addEventListener("change", e => { state.default404 = e.target.checked; update(); });
     $("#reset").addEventListener("click", () => {
-      Object.assign(state, { type: "bust", user: player, priority: "", default404: false, p: {} });
+      Object.assign(state, { type: "bust", user: player, priority: "", default404: false, p: {}, exName: "", exQuery: "" });
       syncAll();
     });
     form.addEventListener("submit", e => e.preventDefault());
