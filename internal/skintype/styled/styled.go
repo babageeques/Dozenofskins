@@ -344,8 +344,27 @@ func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back, o
 		}
 		limb(12, 17, 25, 27, 28, rLegX, 4, 20, false, false)
 	}
-	fill(17, 26, 19, 27, rLegX, 20, rLegX+4, 31, 0.82, false, false)
-	fill(17, 27, 19, 28, rLegX, 31, rLegX+4, 32, 0.82, false, false)
+	// Outer side of each leg: the right leg's right face, the left leg's left face.
+	legSide := func(c0, c1 int, leftLeg, overlay bool) {
+		sx, sy := 0, 20
+		if overlay {
+			sy = 36
+		}
+		if leftLeg {
+			switch {
+			case legacy:
+				sx = 8
+			case overlay:
+				sx, sy = 8, 52
+			default:
+				sx, sy = 24, 52
+			}
+		}
+		fill(c0, 26, c1, 27, sx, sy, sx+4, sy+11, 0.82, false, overlay)
+		fill(c0, 27, c1, 28, sx, sy+11, sx+4, sy+12, 0.82, false, overlay)
+	}
+	// Only the strip at columns 17-19 is drawn: the left leg in front view, the right leg in back view.
+	legSide(17, 19, !back, false)
 
 	if outline {
 		edge(2, 5, 16, 21)
@@ -412,9 +431,9 @@ func renderDrops(s *skin.Skin, size int, slim bool, opt skintype.Layers, back, o
 		lPants(6, 12)
 		rPants(12, 17)
 	}
-	if opt.RightPants {
-		fill(17, 26, 19, 27, rLegX, 36, rLegX+4, 47, 0.82, false, true)
-		fill(17, 27, 19, 28, rLegX, 47, rLegX+4, 48, 0.82, false, true)
+
+	if (!back && opt.LeftPants) || (back && opt.RightPants) {
+		legSide(17, 19, !back, true)
 	}
 
 	scale := float64(size) * dropsFigure / float64(gh)
