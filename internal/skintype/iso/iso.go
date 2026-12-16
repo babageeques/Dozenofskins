@@ -4,6 +4,9 @@ package iso
 import (
 	"image"
 	"math"
+	"runtime"
+	"sync"
+	"sync/atomic"
 
 	"github.com/overtheskins/overtheskins/internal/skin"
 	"github.com/overtheskins/overtheskins/internal/skintype"
@@ -63,6 +66,9 @@ func render(s *skin.Skin, size int, slim bool, azimDeg, elevDeg float64, m mode,
 	outSize := clampInt(size, 64, 2048)
 	// Keep the supersampled buffer under 2048px a side so antialiasing a huge render isn't costly.
 	ss := max(1, min(clampInt(o.AA, 1, 4), 2048/outSize))
+	if outSize > 512 {
+		ss = min(ss, 2) // big renders have plenty of pixels already: 2x2 supersampling is enough
+	}
 	w, h := outSize*ss, outSize*ss
 
 	tex := newTexture(s)
@@ -107,14 +113,18 @@ func render(s *skin.Skin, size int, slim bool, azimDeg, elevDeg float64, m mode,
 		proj = perspective(fov, float64(w)/float64(h), 0.1, 1000)
 	}
 
-	color := make([]byte, w*h*4)
-	zbuf := make([]float64, w*h)
-	for i := range zbuf {
-		zbuf[i] = math.Inf(1)
-	}
+	bufs := getBuffers(w * h)
+	defer bufPool.Put(bufs)
+	color, zbuf := bufs.color, bufs.z
 	light := norm(vec{-0.45, 0.85, 0.55})
 	const amb, dif = 0.5, 0.55
 
+	type screenTri struct {
+		v     [3]vertex
+		shade float64
+		mask  bool
+	}
+	var tris []screenTri
 	for _, pt := range parts {
 		g := pt.g
 		vcount := len(g.pos) / 3
@@ -148,13 +158,61 @@ func render(s *skin.Skin, size int, slim bool, azimDeg, elevDeg float64, m mode,
 				nrm = vec{-nrm[0], -nrm[1], -nrm[2]}
 			}
 			shade := amb + dif*math.Max(0, dot(nrm, light))
-			raster(verts, color, zbuf, w, h, tex, shade, pt.mask)
+			tris = append(tris, screenTri{verts, shade, pt.mask})
 		}
 	}
 
+	// Fill disjoint row bands concurrently; each band sees the triangles in the same
+	// order, so the result is identical to a single sequential pass.
 	img := image.NewNRGBA(image.Rect(0, 0, outSize, outSize))
+	workers := 1
+	if w*h >= 512*512 {
+		workers = min(runtime.GOMAXPROCS(0), 4)
+	}
+	// Small row tiles keep a tile's colour and depth planes in cache while every triangle is
+	// drawn into it; workers take tiles in turn. Each tile sees the triangles in the same
+	// order, so the result is identical to a single sequential pass.
+	tile := max(1, tileRows/ss)
+	parallel(workers, outSize, tile, func(lo, hi int) {
+		for i := range tris {
+			t := &tris[i]
+			raster(t.v, color, zbuf, w, h, lo*ss, hi*ss, tex, t.shade, t.mask)
+		}
+		resolve(img, color, w, ss, lo, hi)
+	})
+	return img
+}
+
+// tileRows is the height, in supersampled rows, of one rendering tile.
+const tileRows = 32
+
+// parallel runs fn over [0, n) in tiles of the given height using up to workers goroutines.
+func parallel(workers, n, tile int, fn func(lo, hi int)) {
+	var next atomic.Int64
+	work := func() {
+		for {
+			lo := int(next.Add(int64(tile))) - tile
+			if lo >= n {
+				return
+			}
+			fn(lo, min(lo+tile, n))
+		}
+	}
+	var wg sync.WaitGroup
+	for i := 1; i < workers; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); work() }()
+	}
+	work()
+	wg.Wait()
+}
+
+// resolve box-filters the supersampled rows of output rows [lo, hi) into img.
+func resolve(img *image.NRGBA, color []byte, w, ss, lo, hi int) {
+	outSize := img.Bounds().Dx()
+
 	n := ss * ss
-	for y := 0; y < outSize; y++ {
+	for y := lo; y < hi; y++ {
 		for x := 0; x < outSize; x++ {
 			var r, g, b, a int
 			for dy := 0; dy < ss; dy++ {
@@ -170,5 +228,27 @@ func render(s *skin.Skin, size int, slim bool, azimDeg, elevDeg float64, m mode,
 			img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = byte(r/n), byte(g/n), byte(b/n), byte(a/n)
 		}
 	}
-	return img
+}
+
+// buffers are the per-render supersampled colour and depth planes, reused between renders.
+type buffers struct {
+	color []byte
+	z     []float32
+}
+
+var bufPool sync.Pool
+
+// getBuffers returns cleared buffers for n pixels: transparent colour, infinite depth.
+func getBuffers(n int) *buffers {
+	b, _ := bufPool.Get().(*buffers)
+	if b == nil || cap(b.z) < n {
+		b = &buffers{color: make([]byte, n*4), z: make([]float32, n)}
+	}
+	b.color, b.z = b.color[:n*4], b.z[:n]
+	clear(b.color)
+	inf := float32(math.Inf(1))
+	for i := range b.z {
+		b.z[i] = inf
+	}
+	return b
 }

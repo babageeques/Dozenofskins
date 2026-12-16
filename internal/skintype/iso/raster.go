@@ -1,7 +1,9 @@
 package iso
 
 import (
+	"image"
 	"math"
+	"sync"
 
 	"github.com/overtheskins/overtheskins/internal/skin"
 )
@@ -26,32 +28,59 @@ type part struct {
 	mask bool
 }
 
-type texture [atlas * atlas * 4]byte
+// texture is the skin resampled into a square (64*K)^2 buffer so the 64-unit atlas
+// coordinates also address HD skins; rows below a legacy skin's height stay transparent.
+type texture struct {
+	n   int
+	pix []byte
+}
 
 func newTexture(s *skin.Skin) *texture {
-	var t texture
+	n := 64 * s.K
+	if b := s.Image.Bounds(); b.Min == (image.Point{}) && b.Dx() == n && b.Dy() == n && s.Image.Stride == n*4 {
+		return &texture{n: n, pix: s.Image.Pix} // already the square layout: read in place
+	}
+	t := &texture{n: n, pix: make([]byte, n*n*4)}
 	b := s.Image.Bounds()
-	for y := 0; y < min(b.Dy(), atlas); y++ {
-		for x := 0; x < min(b.Dx(), atlas); x++ {
+	for y := 0; y < min(b.Dy(), n); y++ {
+		for x := 0; x < min(b.Dx(), n); x++ {
 			p := s.Image.NRGBAAt(x, y)
-			i := (y*atlas + x) * 4
-			t[i], t[i+1], t[i+2], t[i+3] = p.R, p.G, p.B, p.A
+			i := (y*n + x) * 4
+			t.pix[i], t.pix[i+1], t.pix[i+2], t.pix[i+3] = p.R, p.G, p.B, p.A
 		}
 	}
-	return &t
+	return t
 }
 
 func (t *texture) sample(u, v float64) (r, g, b, a byte) {
-	x := clampInt(int(math.Floor(u*atlas)), 0, atlas-1)
-	y := clampInt(int(math.Floor(v*atlas)), 0, atlas-1)
-	i := (y*atlas + x) * 4
-	return t[i], t[i+1], t[i+2], t[i+3]
+	x := clampInt(int(math.Floor(u*float64(t.n))), 0, t.n-1)
+	y := clampInt(int(math.Floor(v*float64(t.n))), 0, t.n-1)
+	i := (y*t.n + x) * 4
+	return t.pix[i], t.pix[i+1], t.pix[i+2], t.pix[i+3]
 }
 
 func clampInt(v, lo, hi int) int { return max(lo, min(hi, v)) }
 
-// box builds a box mesh whose face UVs come from a Minecraft skin atlas region.
+type boxKey struct {
+	size, tex [3]float64
+	origin    [2]float64
+	keep      float64
+}
+
+var boxMemo sync.Map // boxKey -> *geometry; meshes are read-only once built
+
+// box returns the (shared, read-only) box mesh whose face UVs come from a Minecraft skin atlas region.
 func box(size [3]float64, origin [2]float64, tex [3]float64, keep float64) *geometry {
+	k := boxKey{size, tex, origin, keep}
+	if g, ok := boxMemo.Load(k); ok {
+		return g.(*geometry)
+	}
+	g := buildBox(size, origin, tex, keep)
+	boxMemo.Store(k, g)
+	return g
+}
+
+func buildBox(size [3]float64, origin [2]float64, tex [3]float64, keep float64) *geometry {
 	a, b, c := size[0]/2, size[1]/2, size[2]/2
 	u0, v0 := origin[0], origin[1]
 	tw, th, td := tex[0], tex[1], tex[2]
@@ -92,51 +121,114 @@ func box(size [3]float64, origin [2]float64, tex [3]float64, keep float64) *geom
 
 type vertex struct{ sx, sy, z, iw, u, v float64 }
 
-func raster(v [3]vertex, color []byte, zbuf []float64, w, h int, tex *texture, shade float64, mask bool) {
+// raster draws one triangle into the rows [y0, y1) of the buffers, so disjoint row bands
+// can be filled concurrently without sharing any pixel.
+func raster(v [3]vertex, color []byte, zbuf []float32, w, h, y0, y1 int, tex *texture, shade float64, mask bool) {
 	a, b, c := v[0], v[1], v[2]
 	minX := clampInt(int(math.Floor(math.Min(a.sx, math.Min(b.sx, c.sx)))), 0, w-1)
 	maxX := clampInt(int(math.Ceil(math.Max(a.sx, math.Max(b.sx, c.sx)))), 0, w-1)
-	minY := clampInt(int(math.Floor(math.Min(a.sy, math.Min(b.sy, c.sy)))), 0, h-1)
-	maxY := clampInt(int(math.Ceil(math.Max(a.sy, math.Max(b.sy, c.sy)))), 0, h-1)
+	minY := clampInt(int(math.Floor(math.Min(a.sy, math.Min(b.sy, c.sy)))), max(0, y0), h-1)
+	maxY := clampInt(int(math.Ceil(math.Max(a.sy, math.Max(b.sy, c.sy)))), 0, min(h, y1)-1)
 
 	area := (b.sx-a.sx)*(c.sy-a.sy) - (b.sy-a.sy)*(c.sx-a.sx)
 	if math.Abs(area) < 1e-9 {
 		return
 	}
 	inv := 1 / area
+	// Barycentric weights are linear in the pixel position: precompute the per-pixel
+	// steps once per triangle instead of redoing the cross products for every pixel.
+	dw0x, dw1x := -(c.sy-b.sy)*inv, -(a.sy-c.sy)*inv
+	ua, ub, uc := a.u*a.iw, b.u*b.iw, c.u*c.iw
+	va, vb, vc := a.v*a.iw, b.v*b.iw, c.v*c.iw
+	fn := float64(tex.n)
+	nmax := tex.n - 1
+	// The shade is constant over a triangle: look the shaded channel up instead of multiplying.
+	var lut [256]byte
+	for i := range lut {
+		lut[i] = clamp8(float64(i) * shade)
+	}
 	for y := minY; y <= maxY; y++ {
 		py := float64(y) + 0.5
-		for x := minX; x <= maxX; x++ {
-			px := float64(x) + 0.5
-			w0 := ((b.sx-px)*(c.sy-py) - (b.sy-py)*(c.sx-px)) * inv
-			w1 := ((c.sx-px)*(a.sy-py) - (c.sy-py)*(a.sx-px)) * inv
+		px := float64(minX) + 0.5
+		w0 := ((b.sx-px)*(c.sy-py) - (b.sy-py)*(c.sx-px)) * inv
+		w1 := ((c.sx-px)*(a.sy-py) - (c.sy-py)*(a.sx-px)) * inv
+		row := y * w
+		// The pixels inside the triangle form one interval of the row: solve the three linear
+		// edge tests for it, widened by a pixel, and only visit that part of the bounding box.
+		x0, x1 := rowSpan(w0, dw0x, w1, dw1x, maxX-minX)
+		if x0 > x1 {
+			continue
+		}
+		if x0 > 0 {
+			w0, w1 = w0+dw0x*float64(x0), w1+dw1x*float64(x0)
+		}
+		inside := false
+		for x := minX + x0; x <= minX+x1; x, w0, w1 = x+1, w0+dw0x, w1+dw1x {
 			w2 := 1 - w0 - w1
 			if (w0 < 0 || w1 < 0 || w2 < 0) && (w0 > 0 || w1 > 0 || w2 > 0) {
+				if inside {
+					break // a triangle's row span is contiguous: nothing more to the right
+				}
 				continue
 			}
-			z := w0*a.z + w1*b.z + w2*c.z
-			zi := y*w + x
+			inside = true
+			z := float32(w0*a.z + w1*b.z + w2*c.z)
+			zi := row + x
 			if z >= zbuf[zi] {
 				continue
 			}
-			iw := w0*a.iw + w1*b.iw + w2*c.iw
-			u := (w0*a.u*a.iw + w1*b.u*b.iw + w2*c.u*c.iw) / iw
-			vv := (w0*a.v*a.iw + w1*b.v*b.iw + w2*c.v*c.iw) / iw
-			tr, tg, tb, ta := tex.sample(u, vv)
-			if mask && ta < 128 {
+			rw := 1 / (w0*a.iw + w1*b.iw + w2*c.iw)
+			u := (w0*ua + w1*ub + w2*uc) * rw
+			vv := (w0*va + w1*vb + w2*vc) * rw
+			tx := min(max(int(u*fn), 0), nmax)
+			ty := min(max(int(vv*fn), 0), nmax)
+			ti := (ty*tex.n + tx) * 4
+			p := tex.pix[ti : ti+4 : ti+4]
+			if mask && p[3] < 128 {
 				continue
 			}
 			zbuf[zi] = z
 			ci := zi * 4
-			color[ci] = clamp8(float64(tr) * shade)
-			color[ci+1] = clamp8(float64(tg) * shade)
-			color[ci+2] = clamp8(float64(tb) * shade)
+			color[ci] = lut[p[0]]
+			color[ci+1] = lut[p[1]]
+			color[ci+2] = lut[p[2]]
 			color[ci+3] = 255
 		}
 	}
 }
 
-func clamp8(f float64) byte { return byte(math.Max(0, math.Min(255, f))) }
+// rowSpan returns the offsets [lo, hi] within 0..n of the pixels that can satisfy w0 >= 0,
+// w1 >= 0 and 1-w0-w1 >= 0, where wk starts at its value and grows by its step per pixel.
+// The interval is widened by one pixel on each side, so the exact per-pixel test decides.
+func rowSpan(w0, d0, w1, d1 float64, n int) (lo, hi int) {
+	flo, fhi := 0.0, float64(n)
+	cons := [3][2]float64{{w0, d0}, {w1, d1}, {1 - w0 - w1, -d0 - d1}}
+	for _, c := range cons {
+		f, d := c[0], c[1]
+		switch {
+		case d > 0:
+			flo = math.Max(flo, -f/d)
+		case d < 0:
+			fhi = math.Min(fhi, -f/d)
+		case f < 0:
+			return 1, 0
+		}
+	}
+	if flo > fhi+2 {
+		return 1, 0
+	}
+	return max(0, int(math.Floor(flo))-1), min(n, int(math.Ceil(fhi))+1)
+}
+
+func clamp8(f float64) byte {
+	if f <= 0 {
+		return 0
+	}
+	if f >= 255 {
+		return 255
+	}
+	return byte(f)
+}
 
 // ---- linear algebra ----
 

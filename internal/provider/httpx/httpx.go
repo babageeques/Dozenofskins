@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -29,7 +30,35 @@ func New(name string, timeout time.Duration, userAgent string) *Client {
 	if userAgent == "" {
 		userAgent = UserAgent
 	}
-	return &Client{name: name, http: &http.Client{Timeout: timeout}, ua: userAgent}
+	return &Client{name: name, http: &http.Client{Timeout: timeout, Transport: transport}, ua: userAgent}
+}
+
+// NewWithHTTP wraps an existing http.Client (used in tests).
+func NewWithHTTP(name string, c *http.Client) *Client {
+	return &Client{name: name, http: c, ua: UserAgent}
+}
+
+// transport is shared by all providers. The default keeps only 2 idle connections per host,
+// so bursts of lookups to one source re-dial and redo TLS handshakes over and over.
+var transport = func() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxIdleConns = 512
+	t.MaxIdleConnsPerHost = 64
+	t.IdleConnTimeout = 90 * time.Second
+	t.ForceAttemptHTTP2 = true
+	return t
+}()
+
+// pause waits d, returning early (false) when ctx ends.
+func pause(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 func (c *Client) allowed() bool {
@@ -74,7 +103,9 @@ func (c *Client) Get(ctx context.Context, url string) (*http.Response, error) {
 				return nil, ctx.Err()
 			}
 			lastErr = unavailable(c.name, err.Error())
-			time.Sleep(200 * time.Millisecond)
+			if !pause(ctx, 200*time.Millisecond) {
+				return nil, ctx.Err()
+			}
 			continue
 		}
 		switch {
@@ -85,12 +116,28 @@ func (c *Client) Get(ctx context.Context, url string) (*http.Response, error) {
 		case resp.StatusCode >= 500:
 			resp.Body.Close()
 			lastErr = unavailable(c.name, fmt.Sprintf("answered %d", resp.StatusCode))
-			time.Sleep(200 * time.Millisecond)
+			if !pause(ctx, 200*time.Millisecond) {
+				return nil, ctx.Err()
+			}
 			continue
-		case resp.StatusCode == http.StatusNoContent || resp.StatusCode >= 300:
+		case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone || resp.StatusCode == http.StatusNoContent:
 			resp.Body.Close()
 			c.record(true)
 			return nil, skin.ErrNotFound
+		case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden ||
+			resp.StatusCode == http.StatusProxyAuthRequired || resp.StatusCode == http.StatusRequestTimeout ||
+			resp.StatusCode == http.StatusTooEarly:
+			resp.Body.Close()
+			c.record(false)
+			return nil, unavailable(c.name, fmt.Sprintf("answered %d", resp.StatusCode))
+		case resp.StatusCode >= 400 && resp.StatusCode < 500:
+			resp.Body.Close()
+			c.record(true)
+			return nil, skin.ErrNotFound
+		case resp.StatusCode >= 300:
+			resp.Body.Close()
+			c.record(false)
+			return nil, unavailable(c.name, fmt.Sprintf("answered %d", resp.StatusCode))
 		}
 		c.record(true)
 		return resp, nil
@@ -106,18 +153,87 @@ func (c *Client) GetBytes(ctx context.Context, url string, limit int64) ([]byte,
 		return nil, err
 	}
 	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if err != nil {
-		return nil, unavailable(c.name, err.Error())
-	}
-	if int64(len(b)) > limit {
-		return nil, errors.New("response too large")
-	}
-	return b, nil
+	return c.readCapped(resp.Body, limit)
 }
 
 // Texture downloads and validates a skin PNG. A bad texture means "no skin" from this source.
 func (c *Client) Texture(ctx context.Context, url string, slim bool) (*skin.Skin, error) {
+	b, err := c.GetBytes(ctx, url, skin.MaxTextureBytes)
+	if err != nil {
+		if errors.Is(err, skin.ErrUnavailable) || errors.Is(err, skin.ErrNotFound) {
+			return nil, err
+		}
+		if errors.Is(err, skin.ErrTooLarge) {
+			slog.Warn("texture too large", "source", c.name, "url", url, "err", err)
+			return nil, err
+		}
+		return nil, skin.ErrNotFound
+	}
+	s, err := skin.Decode(b, slim)
+	if err != nil {
+		if errors.Is(err, skin.ErrTooLarge) {
+			slog.Warn("texture too large", "source", c.name, "url", url, "err", err)
+			return nil, err
+		}
+		return nil, skin.ErrNotFound
+	}
+	return s, nil
+}
+
+// Do sends a prepared request (e.g. POST) with the same retry, breaker and
+// error mapping as Get, and returns the body capped at limit bytes.
+func (c *Client) Do(req *http.Request, limit int64) ([]byte, error) {
+	if !c.allowed() {
+		return nil, unavailable(c.name, "circuit open")
+	}
+	req.Header.Set("User-Agent", c.ua)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		if req.Context().Err() != nil {
+			return nil, req.Context().Err()
+		}
+		c.record(false)
+		return nil, unavailable(c.name, err.Error())
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
+		c.record(false)
+		return nil, unavailable(c.name, fmt.Sprintf("answered %d", resp.StatusCode))
+	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone || resp.StatusCode == http.StatusNoContent:
+		c.record(true)
+		return nil, skin.ErrNotFound
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden ||
+		resp.StatusCode == http.StatusProxyAuthRequired || resp.StatusCode == http.StatusRequestTimeout ||
+		resp.StatusCode == http.StatusTooEarly:
+		c.record(false)
+		return nil, unavailable(c.name, fmt.Sprintf("answered %d", resp.StatusCode))
+	case resp.StatusCode >= 400 && resp.StatusCode < 500:
+		c.record(true)
+		return nil, skin.ErrNotFound
+	case resp.StatusCode >= 300:
+		c.record(false)
+		return nil, unavailable(c.name, fmt.Sprintf("answered %d", resp.StatusCode))
+	}
+	c.record(true)
+	return c.readCapped(resp.Body, limit)
+}
+
+// readCapped reads a body of at most limit bytes.
+func (c *Client) readCapped(body io.Reader, limit int64) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(body, limit+1))
+	if err != nil {
+		return nil, unavailable(c.name, err.Error())
+	}
+	if int64(len(b)) > limit {
+		return nil, skin.ErrTooLarge
+	}
+	return b, nil
+}
+
+// Cape downloads a cape PNG (64x32 or a multiple, or the 22x17 legacy layout) and
+// returns it unchanged. A bad texture means "no cape".
+func (c *Client) Cape(ctx context.Context, url string) ([]byte, error) {
 	b, err := c.GetBytes(ctx, url, skin.MaxBytes)
 	if err != nil {
 		if errors.Is(err, skin.ErrUnavailable) || errors.Is(err, skin.ErrNotFound) {
@@ -125,9 +241,8 @@ func (c *Client) Texture(ctx context.Context, url string, slim bool) (*skin.Skin
 		}
 		return nil, skin.ErrNotFound
 	}
-	s, err := skin.Decode(b, slim)
-	if err != nil {
+	if !skin.ValidCape(b) {
 		return nil, skin.ErrNotFound
 	}
-	return s, nil
+	return b, nil
 }

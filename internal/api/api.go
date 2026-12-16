@@ -8,13 +8,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image/png"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/overtheskins/overtheskins/internal/cache"
 	"github.com/overtheskins/overtheskins/internal/config"
@@ -22,22 +23,24 @@ import (
 	"github.com/overtheskins/overtheskins/internal/provider"
 	"github.com/overtheskins/overtheskins/internal/ratelimit"
 	"github.com/overtheskins/overtheskins/internal/service"
+	"github.com/overtheskins/overtheskins/internal/site"
 	"github.com/overtheskins/overtheskins/internal/skin"
 	"github.com/overtheskins/overtheskins/internal/skintype"
 )
 
-var usernameRe = regexp.MustCompile(`^[\p{L}0-9\-_.!$%^&*()\[\]:;]+$`)
+var usernameRe = regexp.MustCompile(`^[\p{L}\p{N}\-_.!$%^&*()\[\]:;]+$`)
 
 const (
 	minSize, maxSize   = 8, 512
 	minScale, maxScale = 0.1, 4.0
 	maxOffset          = 2048
-	priorityHelp       = "Invalid priority. Use distinct digits: 1 Mojang, 2 Ely.by, 3 TLauncher, 4 SKMedix (e.g. ?priority=213)."
+	priorityHelp       = "Invalid priority. Use distinct digits: 1 Mojang, 2 Ely.by, 3 TLauncher, 4 SKMedix, 5 Drasl, 6 Blessing Skin, 7 LittleSkin (e.g. ?priority=213)."
 )
 
 type rendered struct {
 	png  []byte
 	etag string
+	src  *skin.Skin // the skin this image was drawn from; nil for fallback images
 }
 
 type Server struct {
@@ -54,19 +57,47 @@ func New(cfg config.Config, svc *service.Service) http.Handler {
 		sched:   newScheduler(cfg.RenderConcurrency, cfg.RenderMaxQueue),
 	}
 	m := http.NewServeMux()
-	m.HandleFunc("GET /{$}", s.index)
+	m.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		if site.WantsHTML(r) {
+			site.ServeIndex(w, r)
+			return
+		}
+		s.index(w, r)
+	})
+	m.HandleFunc("GET /styles.css", func(w http.ResponseWriter, r *http.Request) { site.Serve(w, r, "styles.css") })
+	m.HandleFunc("GET /script.js", func(w http.ResponseWriter, r *http.Request) { site.Serve(w, r, "script.js") })
+	m.HandleFunc("GET /skinview3d.bundle.js", func(w http.ResponseWriter, r *http.Request) { site.Serve(w, r, "skinview3d.bundle.js") })
+	m.HandleFunc("GET /favicon.svg", func(w http.ResponseWriter, r *http.Request) { site.Serve(w, r, "favicon.svg") })
+	m.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) { site.Serve(w, r, "favicon.svg") })
 	m.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]string{"status": "ok"})
 	})
+	m.HandleFunc("GET /providers", s.providersStatus)
+	m.HandleFunc("GET /metrics", s.metricsText)
 	m.HandleFunc("GET /{a}/{b}", s.dispatch)
 	m.HandleFunc("GET /{a}/{b}/{c}", s.dispatch)
-	return limit(cfg, m)
+	return headers(accessLog(cfg.TrustProxy, limit(cfg, m)))
 }
+
+// headers adds CORS (so other sites and the playground can read status, size and ETag) and basic hardening.
+func headers(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Access-Control-Allow-Origin", "*")
+		h.Set("Access-Control-Expose-Headers", "X-Skin-Model, ETag, Retry-After")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// unlimited paths are the site itself and the health check; only rendering is rate limited.
+var unlimited = map[string]bool{"/": true, "/health": true, "/styles.css": true, "/script.js": true, "/favicon.svg": true, "/favicon.ico": true, "/skinview3d.bundle.js": true, "/providers": true, "/metrics": true}
 
 func limit(cfg config.Config, next http.Handler) http.Handler {
 	l := ratelimit.New(cfg.RateLimitPerMinute)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/health" && !l.Allow(clientIP(cfg, r)) {
+		if !unlimited[r.URL.Path] && !l.Allow(clientIP(cfg, r)) {
 			w.Header().Set("Retry-After", "60")
 			http.Error(w, "Too many requests.", http.StatusTooManyRequests)
 			return
@@ -104,13 +135,23 @@ func (s *Server) index(w http.ResponseWriter, _ *http.Request) {
 		"name":      "OverTheSkins",
 		"types":     skintype.Names(),
 		"providers": provs,
-		"usage":     "/{type}/{username}[/{size}][.png]; /{username}/{size} is shorthand for avatar",
+		"usage":     "/{type}/{username}[/{size}][.png]; /{username}/{size} is shorthand for avatar; /cape/{username} and /capefront/{username}[/{size}] for capes; /providers; /metrics",
 	})
 }
 
 // dispatch routes /{type}/{player}[/{size}] and the /{player}/{size} avatar shorthand.
 func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 	a, b, c := r.PathValue("a"), r.PathValue("b"), r.PathValue("c")
+	switch a {
+	case "cape":
+		if c == "" {
+			s.serveCape(w, r, strings.TrimSuffix(b, ".png"))
+			return
+		}
+	case "capefront":
+		s.serveCapeFront(w, r, b, c)
+		return
+	}
 	if t, ok := skintype.Get(a); ok {
 		s.serve(w, r, t, b, c)
 		return
@@ -125,7 +166,7 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request, t any, player, sizeSeg string) {
-	if !usernameRe.MatchString(player) {
+	if utf8.RuneCountInString(player) > 36 || !usernameRe.MatchString(player) {
 		http.Error(w, "Invalid username.", http.StatusBadRequest)
 		return
 	}
@@ -186,20 +227,7 @@ func badRequest(w http.ResponseWriter, msg string) { http.Error(w, msg, http.Sta
 func (s *Server) serveImage(w http.ResponseWriter, r *http.Request, rd skintype.Renderer, player, sizeSeg, priority string) {
 	q := r.URL.Query()
 
-	size := rd.DefaultSize()
-	if sizeSeg != "" {
-		n, err := strconv.Atoi(strings.TrimSuffix(sizeSeg, ".png"))
-		if err != nil {
-			n = 0
-		}
-		size = n
-	} else if raw := q.Get("size"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil {
-			n = 0
-		}
-		size = n
-	}
+	size := parseSize(q, sizeSeg, rd.DefaultSize())
 	if size < minSize || size > maxSize {
 		badRequest(w, "Size must be between 8 and 512.")
 		return
@@ -217,7 +245,7 @@ func (s *Server) serveImage(w http.ResponseWriter, r *http.Request, rd skintype.
 	}
 
 	key := strings.ToLower(r.URL.Path + "?" + r.URL.RawQuery)
-	if img, ok := s.renders.Get(key); ok {
+	if img, ok := s.renders.Get(key); ok && s.renderCurrent(img, player, priority) {
 		writeImage(w, r, img, false)
 		return
 	}
@@ -227,33 +255,8 @@ func (s *Server) serveImage(w http.ResponseWriter, r *http.Request, rd skintype.
 		return
 	}
 
-	smooth := false
-	if sm, ok := rd.(skintype.Smooth); ok {
-		smooth = sm.Smooth()
-	}
 	data, err := s.sched.run(r.Context(), key, func() ([]byte, error) {
-		// ?model wins, then the source's metadata, then the texture itself.
-		slim := sk.Slim || sk.LooksSlim()
-		if m := skin.ParseModel(q.Get("model")); m != nil {
-			slim = *m
-		}
-		renderSize := size
-		if smooth && scale > 1 {
-			renderSize = int(min(2048, float64(size)*scale+0.999))
-		}
-		img := render(sk, slim, renderSize)
-		cw, ch := img.Bounds().Dx(), img.Bounds().Dy()
-		if smooth {
-			cw, ch = max(size, 64), max(size, 64)
-		}
-		if scale != 1 || dx != 0 || dy != 0 || cw != img.Bounds().Dx() || ch != img.Bounds().Dy() {
-			img = imgutil.Reframe(img, cw, ch, scale, dx, dy, smooth)
-		}
-		var buf bytes.Buffer
-		if err := png.Encode(&buf, img); err != nil {
-			return nil, err
-		}
-		return buf.Bytes(), nil
+		return renderPNG(rd, render, sk, q.Get("model"), size, scale, dx, dy)
 	})
 	switch {
 	case errors.Is(err, errBusy):
@@ -268,12 +271,22 @@ func (s *Server) serveImage(w http.ResponseWriter, r *http.Request, rd skintype.
 	}
 
 	sum := sha256.Sum256(data)
-	img := rendered{data, `"` + hex.EncodeToString(sum[:8]) + `"`}
+	img := rendered{data, `"` + hex.EncodeToString(sum[:8]) + `"`, sk}
 	// A fallback image drawn because the sources were down must not be remembered as the player's avatar.
 	if !degraded {
 		s.renders.Set(key, img, 5*time.Minute)
 	}
 	writeImage(w, r, img, degraded)
+}
+
+// renderCurrent reports whether a cached image still matches the skin the service holds,
+// so a refreshed skin replaces its renders at once instead of when their own TTL ends.
+func (s *Server) renderCurrent(img rendered, player, priority string) bool {
+	cur, ok := s.svc.Peek(player, priority)
+	if !ok || img.src == nil || cur == img.src {
+		return true
+	}
+	return bytes.Equal(cur.PNG, img.src.PNG)
 }
 
 func writeImage(w http.ResponseWriter, r *http.Request, img rendered, degraded bool) {
@@ -318,4 +331,49 @@ func parseFrame(get func(string) string) (scale float64, dx, dy int, err error) 
 	}
 	dy, err = off("y")
 	return
+}
+
+// parseSize reads the size from the path segment (/avatar/name/128.png) or ?size=; 0 when invalid.
+func parseSize(q url.Values, sizeSeg string, def int) int {
+	raw := q.Get("size")
+	if sizeSeg != "" {
+		raw = strings.TrimSuffix(sizeSeg, ".png")
+	} else if raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// renderPNG draws and frames one image and encodes it. ?model wins over the source's
+// metadata, which wins over the texture itself.
+func renderPNG(rd skintype.Renderer, render skintype.RenderFunc, sk *skin.Skin, model string, size int, scale float64, dx, dy int) ([]byte, error) {
+	smooth := false
+	if sm, ok := rd.(skintype.Smooth); ok {
+		smooth = sm.Smooth()
+	}
+	slim := sk.Slim || sk.LooksSlim()
+	if m := skin.ParseModel(model); m != nil {
+		slim = *m
+	}
+	renderSize := size
+	if smooth && scale > 1 {
+		renderSize = int(min(2048, float64(size)*scale+0.999))
+	}
+	img := render(sk, slim, renderSize)
+	cw, ch := img.Bounds().Dx(), img.Bounds().Dy()
+	if smooth {
+		cw, ch = max(size, 64), max(size, 64)
+	}
+	if scale != 1 || dx != 0 || dy != 0 || cw != img.Bounds().Dx() || ch != img.Bounds().Dy() {
+		img = imgutil.Reframe(img, cw, ch, scale, dx, dy, smooth)
+	}
+	var buf bytes.Buffer
+	if err := imgutil.EncodePNG(&buf, img); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }

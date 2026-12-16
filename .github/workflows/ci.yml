@@ -1,0 +1,17 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go build ./...
+      - run: go test -race ./...
+      # Quick render/encode benchmark so regressions show up in the log.
+      - run: go test ./internal/bench -run xxx -bench 'Render/(isobody|mini)/256|Encode' -benchtime=200ms

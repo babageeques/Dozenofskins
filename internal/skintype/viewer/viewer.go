@@ -39,7 +39,7 @@ const html = `<!DOCTYPE html>
 <body>
 <canvas id="viewer" aria-label="3D skin viewer. Drag to rotate, scroll to zoom."></canvas>
 <div id="status" role="status">Loading skin…</div>
-<script src="https://cdn.jsdelivr.net/npm/skinview3d@3.4.2/bundles/skinview3d.bundle.js"></script>
+<script src="/skinview3d.bundle.js"></script>
 <script>
 (async () => {
   const status = document.getElementById("status");
@@ -72,6 +72,22 @@ const html = `<!DOCTYPE html>
   };
   const Animation = animations[params.get("animation") || "walk"];
   viewer.animation = Animation ? new Animation() : null;
+  // Layer toggles use the same names as the image types: hat=0, jacket=0, sleeves=0, pants=0,
+  // lsleeve/rsleeve/lpants/rpants=0, or layers=0 to hide every second layer.
+  const off = n => params.get(n) === "0" || params.get(n) === "false";
+  const allOff = off("layers");
+  const flag = n => !allOff && !off(n);
+  const sleeves = flag("sleeves"), pants = flag("pants");
+  const hideLayers = () => {
+    const sk = viewer.playerObject.skin;
+    const set = (part, on) => { part.outerLayer.visible = on; };
+    set(sk.head, flag("hat"));
+    set(sk.body, flag("jacket"));
+    set(sk.leftArm, sleeves && flag("lsleeve"));
+    set(sk.rightArm, sleeves && flag("rsleeve"));
+    set(sk.leftLeg, pants && flag("lpants"));
+    set(sk.rightLeg, pants && flag("rpants"));
+  };
   addEventListener("resize", () => viewer.setSize(innerWidth, innerHeight));
 
   try {
@@ -82,7 +98,18 @@ const html = `<!DOCTYPE html>
     const url = URL.createObjectURL(await res.blob());
     await viewer.loadSkin(url, { model });
     URL.revokeObjectURL(url);
+    hideLayers();
     status.remove();
+    if (params.get("cape") !== "false") {
+      try {
+        const cres = await fetch("/cape/" + encoded + (priority ? "?priority=" + encodeURIComponent(priority) : ""));
+        if (cres.ok) {
+          const curl = URL.createObjectURL(await cres.blob());
+          await viewer.loadCape(curl);
+          URL.revokeObjectURL(curl);
+        }
+      } catch {}
+    }
   } catch { status.textContent = "Skin not found"; }
 })();
 </script>
