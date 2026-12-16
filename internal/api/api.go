@@ -59,24 +59,30 @@ func New(cfg config.Config, svc *service.Service) http.Handler {
 		sched:   newScheduler(cfg.RenderConcurrency, cfg.RenderMaxQueue),
 	}
 	m := http.NewServeMux()
-	m.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		if site.WantsHTML(r) {
-			site.ServeIndex(w, r)
-			return
-		}
-		s.index(w, r)
-	})
-	m.HandleFunc("GET /styles.css", func(w http.ResponseWriter, r *http.Request) { site.Serve(w, r, "styles.css") })
-	m.HandleFunc("GET /script.js", func(w http.ResponseWriter, r *http.Request) { site.Serve(w, r, "script.js") })
+	// The 3D viewer page (/3d/{player}) is an API feature and loads this bundle, so it is always served.
 	m.HandleFunc("GET /skinview3d.bundle.js", func(w http.ResponseWriter, r *http.Request) { site.Serve(w, r, "skinview3d.bundle.js") })
-	m.HandleFunc("GET /favicon.svg", func(w http.ResponseWriter, r *http.Request) { site.Serve(w, r, "favicon.svg") })
-	m.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) { site.Serve(w, r, "favicon.svg") })
+	if cfg.DisableSite {
+		// API only: "/" answers with the JSON index and the docs page, its assets and the tracer are not served.
+		m.HandleFunc("GET /{$}", s.index)
+	} else {
+		m.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+			if site.WantsHTML(r) {
+				site.ServeIndex(w, r)
+				return
+			}
+			s.index(w, r)
+		})
+		m.HandleFunc("GET /styles.css", func(w http.ResponseWriter, r *http.Request) { site.Serve(w, r, "styles.css") })
+		m.HandleFunc("GET /script.js", func(w http.ResponseWriter, r *http.Request) { site.Serve(w, r, "script.js") })
+		m.HandleFunc("GET /favicon.svg", func(w http.ResponseWriter, r *http.Request) { site.Serve(w, r, "favicon.svg") })
+		m.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) { site.Serve(w, r, "favicon.svg") })
+		m.HandleFunc("GET /trace/{player}", s.trace)
+		m.HandleFunc("GET /timings", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, map[string]any{"phases": metrics.Phases()}) })
+	}
 	m.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]string{"status": "ok"})
 	})
 	m.HandleFunc("GET /providers", s.providersStatus)
-	m.HandleFunc("GET /trace/{player}", s.trace)
-	m.HandleFunc("GET /timings", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, map[string]any{"phases": metrics.Phases()}) })
 	m.HandleFunc("GET /metrics", s.metricsText)
 	m.HandleFunc("GET /{a}/{b}", s.dispatch)
 	m.HandleFunc("GET /{a}/{b}/{c}", s.dispatch)

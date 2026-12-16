@@ -9,6 +9,7 @@ services:
       DRASL_URL: "${DRASL_URL:-https://drasl.unmojang.org}"
       CACHE_DIR: "/data/cache"
       EXTRA_BLESSING_SITES: "${EXTRA_BLESSING_SITES:-}"
+      DISABLE_SITE: "${DISABLE_SITE:-false}"
       RATE_LIMIT_PER_MINUTE: "${RATE_LIMIT_PER_MINUTE:-120}"
     restart: unless-stopped
     volumes:

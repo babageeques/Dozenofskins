@@ -109,3 +109,45 @@ func TestTimingsAndServerTiming(t *testing.T) {
 		}
 	}
 }
+
+func TestDisableSiteServesOnlyTheAPI(t *testing.T) {
+	provider.Register(steveProv{})
+	build := func(disable bool) http.Handler {
+		cfg := config.Config{Providers: []string{"apitest-steve"}, RenderConcurrency: 1, RenderMaxQueue: 4, DisableSite: disable}
+		svc, err := service.New(cfg.Providers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return New(cfg, svc)
+	}
+	html := func(h http.Handler, path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("Accept", "text/html")
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	on, off := build(false), build(true)
+	if rec := html(on, "/"); !strings.Contains(rec.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("site enabled: want the HTML page, got %q", rec.Header().Get("Content-Type"))
+	}
+	if rec := html(off, "/"); !strings.Contains(rec.Header().Get("Content-Type"), "json") {
+		t.Fatalf("site disabled: want the JSON index, got %q", rec.Header().Get("Content-Type"))
+	}
+	for _, path := range []string{"/styles.css", "/script.js", "/favicon.svg"} {
+		if get(on, path).Code != 200 {
+			t.Errorf("site enabled: %s should be served", path)
+		}
+		if get(off, path).Code == 200 {
+			t.Errorf("site disabled: %s must not be served", path)
+		}
+	}
+	if get(off, "/trace/Notch").Code == 200 || get(off, "/timings").Code == 200 {
+		t.Error("site disabled: /trace and /timings must not be served")
+	}
+	for _, path := range []string{"/health", "/providers", "/metrics", "/avatar/Notch", "/skinview3d.bundle.js"} {
+		if get(off, path).Code != 200 {
+			t.Errorf("site disabled: API route %s should still work", path)
+		}
+	}
+}

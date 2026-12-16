@@ -11,6 +11,7 @@ A self-hosted Minecraft skin rendering API written in Go. Give it a player name 
 
 ```bash
 docker compose up --build        # http://localhost:8080
+DISABLE_SITE=true docker compose up --build   # API only, no website
 # or, with Go 1.23+
 go run ./cmd/skinapi
 ```
@@ -77,6 +78,7 @@ Responses carry `Cache-Control` and `ETag` (304 on match). Limits: 120 requests/
 | `CACHE_MAX_MB` (oldest entries are deleted above this) | `512` |
 | `MISS_TTL_SECONDS` (how long a player no source knew is remembered) | `120` |
 | `PROVIDER_STAGGER_MS` (head start before the next source is asked too) | `300` |
+| `DISABLE_SITE` (`true` serves only the API: no docs page, no `/trace` or `/timings`; `/` returns the JSON index and the 3D viewer still works) | `false` |
 | `LOG_FORMAT` (`json` for structured logs) | text |
 | `TRUST_PROXY` (use rightmost `X-Forwarded-For`) | `true` |
 
