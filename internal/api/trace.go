@@ -23,6 +23,7 @@ func (s *Server) trace(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid username.", http.StatusBadRequest)
 		return
 	}
+	s.applyPlayerParams(r, player)
 	priority := r.URL.Query().Get("priority")
 	if _, ok := s.svc.Order(priority); !ok {
 		http.Error(w, priorityHelp, http.StatusBadRequest)
