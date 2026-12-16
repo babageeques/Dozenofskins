@@ -162,7 +162,21 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request) {
 		s.serveCapeFront(w, r, b, c)
 		return
 	}
-	if t, ok := skintype.Get(a); ok {
+	if _, ok := skintype.Get(a); ok {
+		// A per-player "@name.type=body" exception swaps the image type for that player only.
+		plain := r.URL.Query().Has("type") // only an exception may change the type, not a plain ?type=
+		s.applyPlayerParams(r, b)
+		if nt := r.URL.Query().Get("type"); nt != "" && !plain {
+			if _, ok := skintype.Get(nt); ok {
+				// Rewrite the path too, so the render cache key is the same as a plain request for that type.
+				r.URL.Path = strings.Replace(r.URL.Path, "/"+a+"/", "/"+nt+"/", 1)
+				q := r.URL.Query()
+				q.Del("type")
+				r.URL.RawQuery = q.Encode()
+				a = nt
+			}
+		}
+		t, _ := skintype.Get(a)
 		s.serve(w, r, t, b, c)
 		return
 	}
