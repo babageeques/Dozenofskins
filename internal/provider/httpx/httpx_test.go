@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/skin"
 )
 
 func TestGetTreatsAuthFailuresAsUnavailable(t *testing.T) {

@@ -123,15 +123,15 @@ func Providers() []Provider {
 // Write renders the Prometheus exposition format.
 func Write(w io.Writer) {
 	ps := Providers()
-	fmt.Fprintln(w, "# TYPE overtheskins_provider_requests_total counter")
+	fmt.Fprintln(w, "# TYPE skinapi_provider_requests_total counter")
 	for _, p := range ps {
-		fmt.Fprintf(w, "overtheskins_provider_requests_total{provider=%q,result=\"found\"} %d\n", p.Name, p.Found)
-		fmt.Fprintf(w, "overtheskins_provider_requests_total{provider=%q,result=\"not_found\"} %d\n", p.Name, p.NotFound)
-		fmt.Fprintf(w, "overtheskins_provider_requests_total{provider=%q,result=\"error\"} %d\n", p.Name, p.Failed)
+		fmt.Fprintf(w, "skinapi_provider_requests_total{provider=%q,result=\"found\"} %d\n", p.Name, p.Found)
+		fmt.Fprintf(w, "skinapi_provider_requests_total{provider=%q,result=\"not_found\"} %d\n", p.Name, p.NotFound)
+		fmt.Fprintf(w, "skinapi_provider_requests_total{provider=%q,result=\"error\"} %d\n", p.Name, p.Failed)
 	}
-	fmt.Fprintln(w, "# TYPE overtheskins_provider_latency_milliseconds_avg gauge")
+	fmt.Fprintln(w, "# TYPE skinapi_provider_latency_milliseconds_avg gauge")
 	for _, p := range ps {
-		fmt.Fprintf(w, "overtheskins_provider_latency_milliseconds_avg{provider=%q} %g\n", p.Name, p.AvgMillis)
+		fmt.Fprintf(w, "skinapi_provider_latency_milliseconds_avg{provider=%q} %g\n", p.Name, p.AvgMillis)
 	}
 	mu.Lock()
 	names := make([]string, 0, len(counts))
@@ -140,7 +140,7 @@ func Write(w io.Writer) {
 	}
 	sort.Strings(names)
 	for _, n := range names {
-		fmt.Fprintf(w, "# TYPE overtheskins_%s counter\novertheskins_%s %d\n", n, n, counts[n])
+		fmt.Fprintf(w, "# TYPE skinapi_%s counter\nskinapi_%s %d\n", n, n, counts[n])
 	}
 	mu.Unlock()
 }

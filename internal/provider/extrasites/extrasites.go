@@ -9,9 +9,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/overtheskins/overtheskins/internal/provider"
-	"github.com/overtheskins/overtheskins/internal/provider/blessing"
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/provider"
+	"skinapi/internal/provider/blessing"
+	"skinapi/internal/skin"
 )
 
 func init() {

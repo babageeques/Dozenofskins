@@ -12,9 +12,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/overtheskins/overtheskins/internal/provider"
-	"github.com/overtheskins/overtheskins/internal/provider/httpx"
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/provider"
+	"skinapi/internal/provider/httpx"
+	"skinapi/internal/skin"
 )
 
 const defaultProfileURL = "https://auth.tlauncher.org/skin/profile/texture/login/"

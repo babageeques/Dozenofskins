@@ -7,9 +7,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/overtheskins/overtheskins/internal/assets"
-	"github.com/overtheskins/overtheskins/internal/skin"
-	"github.com/overtheskins/overtheskins/internal/skintype"
+	"skinapi/internal/assets"
+	"skinapi/internal/skin"
+	"skinapi/internal/skintype"
 )
 
 // TestRenderHashes writes a digest of every render to $RENDER_HASH_OUT so two builds can be compared.

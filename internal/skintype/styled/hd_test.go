@@ -8,9 +8,9 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/overtheskins/overtheskins/internal/assets"
-	"github.com/overtheskins/overtheskins/internal/skin"
-	"github.com/overtheskins/overtheskins/internal/skintype"
+	"skinapi/internal/assets"
+	"skinapi/internal/skin"
+	"skinapi/internal/skintype"
 )
 
 func upscale(t *testing.T, s *skin.Skin, k int) *skin.Skin {

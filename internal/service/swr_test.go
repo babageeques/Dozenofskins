@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/overtheskins/overtheskins/internal/metrics"
+	"skinapi/internal/metrics"
 )
 
 func TestDiskCodecRoundTripAndLegacyJSON(t *testing.T) {

@@ -78,4 +78,3 @@ func TestDecodeDimensions(t *testing.T) {
 		}
 	}
 }
-

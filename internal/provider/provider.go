@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/skin"
 )
 
 // Provider fetches a player's skin from one source.

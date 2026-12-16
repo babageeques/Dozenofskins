@@ -12,12 +12,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/overtheskins/overtheskins/internal/assets"
-	"github.com/overtheskins/overtheskins/internal/cache"
-	"github.com/overtheskins/overtheskins/internal/diskcache"
-	"github.com/overtheskins/overtheskins/internal/metrics"
-	"github.com/overtheskins/overtheskins/internal/provider"
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/assets"
+	"skinapi/internal/cache"
+	"skinapi/internal/diskcache"
+	"skinapi/internal/metrics"
+	"skinapi/internal/provider"
+	"skinapi/internal/skin"
 )
 
 type Status int

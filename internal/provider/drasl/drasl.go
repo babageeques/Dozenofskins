@@ -6,9 +6,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/overtheskins/overtheskins/internal/provider"
-	"github.com/overtheskins/overtheskins/internal/provider/yggdrasil"
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/provider"
+	"skinapi/internal/provider/yggdrasil"
+	"skinapi/internal/skin"
 )
 
 func init() {

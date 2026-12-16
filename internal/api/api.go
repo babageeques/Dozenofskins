@@ -17,15 +17,15 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/overtheskins/overtheskins/internal/cache"
-	"github.com/overtheskins/overtheskins/internal/config"
-	"github.com/overtheskins/overtheskins/internal/imgutil"
-	"github.com/overtheskins/overtheskins/internal/provider"
-	"github.com/overtheskins/overtheskins/internal/ratelimit"
-	"github.com/overtheskins/overtheskins/internal/service"
-	"github.com/overtheskins/overtheskins/internal/site"
-	"github.com/overtheskins/overtheskins/internal/skin"
-	"github.com/overtheskins/overtheskins/internal/skintype"
+	"skinapi/internal/cache"
+	"skinapi/internal/config"
+	"skinapi/internal/imgutil"
+	"skinapi/internal/provider"
+	"skinapi/internal/ratelimit"
+	"skinapi/internal/service"
+	"skinapi/internal/site"
+	"skinapi/internal/skin"
+	"skinapi/internal/skintype"
 )
 
 var usernameRe = regexp.MustCompile(`^[\p{L}\p{N}\-_.!$%^&*()\[\]:;]+$`)
@@ -132,7 +132,7 @@ func (s *Server) index(w http.ResponseWriter, _ *http.Request) {
 		provs = append(provs, map[string]any{"name": p.Name(), "priority": p.ID()})
 	}
 	writeJSON(w, map[string]any{
-		"name":      "OverTheSkins",
+		"name":      "Skin API",
 		"types":     skintype.Names(),
 		"providers": provs,
 		"usage":     "/{type}/{username}[/{size}][.png]; /{username}/{size} is shorthand for avatar; /cape/{username} and /capefront/{username}[/{size}] for capes; /providers; /metrics",

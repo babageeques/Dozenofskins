@@ -1,5 +1,5 @@
 "use strict";
-/* OverTheSkins docs + playground. Vanilla JS, no dependencies. */
+/* Skin API docs + playground. Vanilla JS, no dependencies. */
 (() => {
   const PLAYER = "MegalodonUwU"; // default preview player
   const NAME_RE = /^[\p{L}\p{N}\-_.!$%^&*()\[\]:;]{1,36}$/u; // letters of any script, as the API accepts
@@ -117,7 +117,7 @@
     if (!(tab.id === 'tab-docs' && location.hash.startsWith('#d-'))) scrollTo(0, 0);
     if (hash && !(tab.id === "tab-play" && location.hash.startsWith("#playground"))) history.replaceState(null, "", tab.id === "tab-play" ? "#playground" : "#docs");
     if (tab.id === "tab-play") initPlayground();
-    document.title = (tab.id === "tab-play" ? "Playground" : "Documentation") + " · OverTheSkins API";
+    document.title = (tab.id === "tab-play" ? "Playground" : "Documentation") + " · Skin API";
   }
   tabs.forEach(t => t.addEventListener("click", () => selectTab(t)));
   $(".tabs").addEventListener("keydown", e => {

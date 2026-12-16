@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/overtheskins/overtheskins/internal/assets"
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/assets"
+	"skinapi/internal/skin"
 )
 
 // fake is a minimal Blessing Skin server: CustomSkinAPI, Yggdrasil and the skin library.

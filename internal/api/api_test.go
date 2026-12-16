@@ -5,10 +5,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/overtheskins/overtheskins/internal/config"
-	_ "github.com/overtheskins/overtheskins/internal/provider/all"
-	"github.com/overtheskins/overtheskins/internal/service"
-	_ "github.com/overtheskins/overtheskins/internal/skintype/all"
+	"skinapi/internal/config"
+	_ "skinapi/internal/provider/all"
+	"skinapi/internal/service"
+	_ "skinapi/internal/skintype/all"
 )
 
 func handler(t *testing.T, perMinute int) http.Handler {

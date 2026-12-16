@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/overtheskins/overtheskins/internal/cache"
-	"github.com/overtheskins/overtheskins/internal/provider"
-	"github.com/overtheskins/overtheskins/internal/provider/httpx"
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/cache"
+	"skinapi/internal/provider"
+	"skinapi/internal/provider/httpx"
+	"skinapi/internal/skin"
 )
 
 const (

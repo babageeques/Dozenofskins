@@ -1,13 +1,26 @@
-# OverTheSkins
+# Skin API
 
-Minecraft skin API written in Go. Skin sources (providers) and skin types are plugins that register themselves; the core never names a concrete one. Everything is cached in memory, there is no external store.
+A self-hosted Minecraft skin rendering API written in Go. Give it a player name or UUID and it returns an avatar, bust, full body, isometric render or an interactive 3D viewer.
 
-## Run
+- Skin sources (providers) and render styles (skin types) are plugins that register themselves; the core never names a concrete one.
+- Sources are queried in priority order with a staggered fallback, so a slow or dead source does not stall a request.
+- Results are cached in memory and, optionally, on disk. There is no external database.
+- A docs and playground page is served at `/`.
+
+## Quick start
 
 ```bash
 docker compose up --build        # http://localhost:8080
-# or
-go run ./cmd/overtheskins
+# or, with Go 1.23+
+go run ./cmd/skinapi
+```
+
+Try it:
+
+```
+http://localhost:8080/avatar/Notch/128
+http://localhost:8080/bust/Notch
+http://localhost:8080/3d/Notch
 ```
 
 ## Endpoints
@@ -61,11 +74,35 @@ Responses carry `Cache-Control` and `ETag` (304 on match). Limits: 120 requests/
 | `EXTRA_BLESSING_SITES` (up to two more Blessing Skin server URLs, comma separated; priority 8 and 9, added last) | unset |
 | `CACHE_DIR` (persistent cache, empty = memory only) | `cache` (`/data/cache` in Docker, a volume) |
 | `CACHE_MAX_MB` (oldest entries are deleted above this) | `512` |
+| `MISS_TTL_SECONDS` (how long a player no source knew is remembered) | `120` |
 | `PROVIDER_STAGGER_MS` (head start before the next source is asked too) | `300` |
 | `LOG_FORMAT` (`json` for structured logs) | text |
 | `TRUST_PROXY` (use rightmost `X-Forwarded-For`) | `true` |
 
 Lookups: sources are asked in priority order, but the next one is also started after `PROVIDER_STAGGER_MS`, or at once when the previous says "not found". The first source in order that has a skin wins, so the answer is the same as asking one by one, only faster. Results are kept in memory (10 minutes for skins, 2 for misses) and on disk; when every source is down, an older copy on disk is served instead of an error.
+
+## Deploying
+
+The Docker image is a static binary on a distroless non-root base. On Railway, a persistent skin cache needs a volume mounted at `/data` and `RAILWAY_RUN_UID=0` so the non-root user can write to it. If `CACHE_DIR` is missing or not writable, the service runs with the in-memory cache only.
+
+## Project layout
+
+```
+cmd/skinapi            entry point
+internal/api           HTTP routing, rate limiting, scheduling
+internal/service       lookup pipeline: ordering, stagger, stale-while-revalidate, circuit breaker
+internal/provider      skin sources (one package each) and the registry
+internal/skintype      renderers (avatar, bust, body, iso, 3D viewer, ...) and the registry
+internal/cache, diskcache   memory and disk caches
+internal/site          embedded docs and playground
+```
+
+## Development
+
+```bash
+go vet ./...
+go test -race ./...
+```
 
 ## Adding a provider
 
@@ -81,9 +118,3 @@ Implement `skintype.Renderer` (an image) or `skintype.Page` (custom response), c
 
 The 3D renderer and pfp style are ported from [tinybrickboy/mcskin-api](https://github.com/tinybrickboy/mcskin-api) (MIT). The 3D viewer page loads [skinview3d](https://github.com/bs-community/skinview3d) (MIT). Not affiliated with Mojang, Microsoft or the skin providers.
 
-## Tuning
-
-- `MISS_TTL_SECONDS` (default 120): how long a player no provider knew is remembered.
-- `CACHE_DIR` (default `/data/cache` in the image) is optional. If the directory is missing or not
-  writable the service runs with the in-memory cache only. To keep skins across deploys on Railway,
-  add a volume mounted at `/data` and set `RAILWAY_RUN_UID=0` so the non-root user can write to it.

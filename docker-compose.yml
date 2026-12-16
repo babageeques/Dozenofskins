@@ -1,5 +1,5 @@
 services:
-  overtheskins:
+  skinapi:
     build: .
     ports:
       - "${HOST_PORT:-8080}:8080"

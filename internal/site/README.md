@@ -1,4 +1,4 @@
-# OverTheSkins docs
+# Skin API docs
 
 Static site (HTML, CSS, JS; no build, no dependencies).
 

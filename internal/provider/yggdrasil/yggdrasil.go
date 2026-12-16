@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/overtheskins/overtheskins/internal/provider/httpx"
-	"github.com/overtheskins/overtheskins/internal/skin"
+	"skinapi/internal/provider/httpx"
+	"skinapi/internal/skin"
 )
 
 // Client talks to one server. APIRoot is the authlib-injector API root,
